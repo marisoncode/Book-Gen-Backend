@@ -1,0 +1,19 @@
+{
+  "id": "abacus",
+  "display_name": "Abacus & Mental Maths",
+  "match_keywords": ["abacus", "soroban", "upper bead", "lower bead", "horizontal beam", "complements of 5", "complements of 10", "rods", "bead movement", "mental maths"],
+  "default_languages": ["en"],
+  "page_rhythm": ["hook", "model", "guided_activity", "independent_task", "teacher_tip"],
+  "text_budget_per_grade": {
+    "1": {"max_words_page": 120, "max_words_sentence": 12, "max_sentences_para": 2},
+    "2": {"max_words_page": 150, "max_words_sentence": 14, "max_sentences_para": 3},
+    "3": {"max_words_page": 180, "max_words_sentence": 15, "max_sentences_para": 3},
+    "4": {"max_words_page": 210, "max_words_sentence": 17, "max_sentences_para": 3},
+    "5": {"max_words_page": 230, "max_words_sentence": 18, "max_sentences_para": 4}
+  },
+  "allowed_response_types": ["box", "draw_area", "circle", "tick", "say_aloud"],
+  "allow_notebook_prompts": false,
+  "assessment_style": "drill_with_key",
+  "script_rules": {"preserve_indic": false, "flag_garbled": true},
+  "prompt_fragment": "Write like an abacus instructor: one bead rule per page, clear step-by-step rod demonstration, short speed/mental drills with box response_type, and a 1-2 sentence teacher tip. Keep answer keys in the separate teacher output."
+}

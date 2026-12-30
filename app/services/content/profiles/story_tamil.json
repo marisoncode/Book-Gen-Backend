@@ -1,0 +1,19 @@
+{
+  "id": "story_tamil",
+  "display_name": "Tamil Story / Moral Tale",
+  "match_keywords": ["தமிழ்", "கதை", "நீதி", "காட்சி", "ஒரு நாள்", "பாட்டி", "முயல்", "ஆமை", "tamil story"],
+  "default_languages": ["ta", "en"],
+  "page_rhythm": ["story_beat", "think_and_tell", "independent_task", "teacher_tip"],
+  "text_budget_per_grade": {
+    "1": {"max_words_page": 120, "max_words_sentence": 10, "max_sentences_para": 3},
+    "2": {"max_words_page": 150, "max_words_sentence": 12, "max_sentences_para": 3},
+    "3": {"max_words_page": 190, "max_words_sentence": 14, "max_sentences_para": 4},
+    "4": {"max_words_page": 220, "max_words_sentence": 16, "max_sentences_para": 4},
+    "5": {"max_words_page": 250, "max_words_sentence": 18, "max_sentences_para": 5}
+  },
+  "allowed_response_types": ["ruled_lines", "draw_area", "circle", "tick", "say_aloud"],
+  "allow_notebook_prompts": false,
+  "assessment_style": "story_recall",
+  "script_rules": {"preserve_indic": true, "primary_script": "Tamil", "flag_garbled": true},
+  "prompt_fragment": "Preserve the FULL Tamil story text in exact order across natural beats. Check Tamil Unicode carefully and never output corrupted vowel signs. Add comprehension, key Tamil words, and moral discussion after beats. Do not inject unrelated maths content."
+}

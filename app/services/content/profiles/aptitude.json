@@ -1,0 +1,19 @@
+{
+  "id": "aptitude",
+  "display_name": "Aptitude & Logical Reasoning",
+  "match_keywords": ["aptitude", "reasoning", "puzzle", "riddle", "pattern", "odd one out", "analogy", "coding", "decoding", "sequence", "logic"],
+  "default_languages": ["en"],
+  "page_rhythm": ["hook", "model", "independent_task", "think_and_tell", "teacher_tip"],
+  "text_budget_per_grade": {
+    "1": {"max_words_page": 110, "max_words_sentence": 11, "max_sentences_para": 2},
+    "2": {"max_words_page": 140, "max_words_sentence": 13, "max_sentences_para": 2},
+    "3": {"max_words_page": 170, "max_words_sentence": 15, "max_sentences_para": 3},
+    "4": {"max_words_page": 200, "max_words_sentence": 17, "max_sentences_para": 3},
+    "5": {"max_words_page": 230, "max_words_sentence": 18, "max_sentences_para": 3}
+  },
+  "allowed_response_types": ["box", "circle", "join", "tick"],
+  "allow_notebook_prompts": false,
+  "assessment_style": "puzzle_with_key",
+  "script_rules": {"preserve_indic": false, "flag_garbled": true},
+  "prompt_fragment": "Write crisp logical-reasoning puzzles with zero unrelated maths/story filler. Give one worked clue, numbered puzzles with box/circle/join/tick response_type, and place all solutions in the separate teacher answer key."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "generic",
+  "display_name": "General Educational Book",
+  "match_keywords": [],
+  "default_languages": ["en"],
+  "page_rhythm": ["hook", "model", "guided_activity", "independent_task", "teacher_tip"],
+  "text_budget_per_grade": {
+    "1": {"max_words_page": 130, "max_words_sentence": 12, "max_sentences_para": 3},
+    "2": {"max_words_page": 160, "max_words_sentence": 14, "max_sentences_para": 3},
+    "3": {"max_words_page": 190, "max_words_sentence": 16, "max_sentences_para": 3},
+    "4": {"max_words_page": 220, "max_words_sentence": 18, "max_sentences_para": 4},
+    "5": {"max_words_page": 250, "max_words_sentence": 20, "max_sentences_para": 4}
+  },
+  "allowed_response_types": ["box", "ruled_lines", "draw_area", "circle", "join", "colour", "tick", "say_aloud"],
+  "allow_notebook_prompts": false,
+  "assessment_style": "mixed_practice",
+  "script_rules": {"preserve_indic": true, "flag_garbled": true},
+  "prompt_fragment": "Write clear, age-appropriate educational pages with one concept per page, a concrete example, short interactive tasks with response_type, and a 1-2 sentence teacher tip."
+}

@@ -1,0 +1,1963 @@
+from __future__ import annotations
+
+import base64
+import html
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from app.schemas.book import BlockType, BookProject, ContentBlock, PageData, PageType
+from app.services.book.migration import group_toc_entries, migrate_page_to_blocks
+from app.services.design.themes import (
+    default_typography_dict,
+    get_grade_min_body_pt,
+    resolve_design_tokens,
+    resolve_logo_position,
+)
+from app.services.design.border_generator import build_border_inner_svg, get_border_safe_padding_mm
+
+
+def _esc(val: Any) -> str:
+    txt = str(val or "")
+    # Strip raw Markdown wrappers so **bold**, *italic*, ## headings, \_\_\_ never leak onto PDF pages
+    txt = txt.replace("\\_", "_")
+    txt = re.sub(r"^\s*#{1,6}\s+", "", txt, flags=re.MULTILINE)
+    txt = re.sub(r"\*\*(.+?)\*\*", r"\1", txt)
+    txt = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"\1", txt)
+    txt = re.sub(r"^\s*-{3,}\s*$", "", txt, flags=re.MULTILINE)
+    return html.escape(txt, quote=True)
+
+
+def _contrast_text(hex_color: str) -> str:
+    h = (hex_color or "#1B7F5C").lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+        return "#0F172A" if lum > 0.65 else "#FFFFFF"
+    except Exception:
+        return "#FFFFFF"
+ 
+
+def _slot_height_px(slot_size: str, base_px: int = 210) -> int:
+    if slot_size == "sm":
+        return int(base_px * 0.65)
+    if slot_size == "lg":
+        return int(base_px * 1.45)
+    if slot_size == "full":
+        return int(base_px * 1.9)
+    return base_px
+
+
+def _render_image_block(block: ContentBlock, project_dir: Optional[Path], base_px: int = 285) -> str:
+    h_px = _slot_height_px(block.slot_size, base_px)
+    if block.svg_markup:
+        svg = block.svg_markup.replace("<svg ", '<svg style="width:100%;height:100%;max-height:100%;display:block" ', 1)
+        return f'<div class="media-frame" style="height:{h_px}px">{svg}</div>'
+    if block.asset_path and project_dir:
+        f = project_dir / block.asset_path
+        if f.exists():
+            ext = f.suffix.lower()
+            if ext == ".svg":
+                svg = f.read_text(encoding="utf-8").replace(
+                    "<svg ", '<svg style="width:100%;height:100%;max-height:100%;display:block" ', 1
+                )
+                return f'<div class="media-frame" style="height:{h_px}px">{svg}</div>'
+            if ext in (".png", ".jpg", ".jpeg"):
+                mime = "image/png" if ext == ".png" else "image/jpeg"
+                b64 = base64.b64encode(f.read_bytes()).decode("ascii")
+                return (
+                    f'<div class="media-frame" style="max-height:{h_px}px">'
+                    f'<img src="data:{mime};base64,{b64}" alt="{_esc(block.title or "Illustration")}" '
+                    f'style="width:auto;max-width:100%;height:auto;max-height:{h_px}px;object-fit:contain;border-radius:10px;display:block;" /></div>'
+                )
+    return ""
+
+
+def _render_block_html(
+    block: ContentBlock,
+    book: BookProject,
+    all_pages: List[PageData],
+    project_dir: Optional[Path],
+    primary: str,
+    secondary: str,
+    surface: str,
+    allow_image: bool = True,
+) -> str:
+    bt = block.block_type
+
+    if bt == BlockType.HEADING:
+        tag = "h1" if block.slot_size == "lg" else "h3"
+        cls = "cover-title" if block.slot_size == "lg" else "block-heading"
+        sub = _esc((block.data or {}).get("subtitle", ""))
+        badge_html = f'<div class="cover-pill">{_esc(block.title)}</div>' if block.title else ""
+        sub_html = f'<p class="cover-sub">{sub}</p>' if sub else ""
+        return f'{badge_html}<{tag} class="{cls}">{_esc(block.text)}</{tag}>{sub_html}'
+
+    if bt == BlockType.PARAGRAPH:
+        paras = [p.strip() for p in (block.text or "").split("\n\n") if p.strip()]
+        if not paras:
+            return ""
+        inner = "".join(f"<p>{_esc(p)}</p>" for p in paras)
+        return f'<div class="prose slot-{_esc(block.slot_size)}">{inner}</div>'
+
+    if bt == BlockType.BULLET_LIST:
+        lis = "".join(f"<li>{_esc(x)}</li>" for x in (block.items or []))
+        lbl = f'<div class="accent-label">{_esc(block.title)}</div>' if block.title else ""
+        return f'<div class="accent-section">{lbl}<ul class="clean-list">{lis}</ul></div>'
+
+    if bt == BlockType.NUMBERED_LIST:
+        lis = "".join(f"<li>{_esc(x)}</li>" for x in (block.items or []))
+        lbl = f'<div class="accent-label">{_esc(block.title)}</div>' if block.title else ""
+        return f'<div class="accent-section">{lbl}<ol class="clean-list">{lis}</ol></div>'
+
+    if bt == BlockType.IMAGE_SLOT:
+        bpx = 350 if (block.data or {}).get("is_cover") else 285
+        media = _render_image_block(block, project_dir, base_px=bpx)
+        if not media:
+            return ""
+        cap = f'<div class="media-caption">{_esc(block.title)}</div>' if block.title else ""
+        return f'<div class="media-wrap">{cap}{media}</div>'
+
+    if bt == BlockType.CALLOUT:
+        prefix = f"<strong>{_esc(block.title)}:</strong> " if block.title else ""
+        return f'<div class="callout">{prefix}{_esc(block.text)}</div>'
+
+    if bt == BlockType.TOC_LIST:
+        toc_entries = group_toc_entries(all_pages)
+        rows = []
+        for i, (g_title, prange) in enumerate(
+            [
+                (t, pr) for t, pr in toc_entries
+                if str(t or "").strip().lower() not in ("", "none")
+                and "answer key" not in str(t or "").lower()
+            ],
+            start=1,
+        ):
+            rows.append(
+                f'<div class="toc-row"><span class="toc-num">{i:02d}</span>'
+                f'<span class="toc-title">{_esc(g_title)}</span>'
+                f'<span class="toc-dots"></span>'
+                f'<span class="toc-page">{_esc(prange)}</span></div>'
+            )
+        return f'<div class="toc-list">{"".join(rows)}</div>'
+
+    if bt == BlockType.QUIZ_MCQ:
+        letters = ["A", "B", "C", "D"]
+        cards = []
+        for idx, q in enumerate(block.items or [], start=1):
+            if not isinstance(q, dict):
+                continue
+            opts = "".join(f"<div>({letters[i]}) {_esc(o)}</div>" for i, o in enumerate((q.get("options") or [])[:4]))
+            q_txt = re.sub(r"^\d+\.\s*", "", str(q.get("question", "")).strip())
+            cards.append(
+                f'<div class="mcq-item"><div class="mcq-q">{idx}. {_esc(q_txt)}</div>'
+                f'<div class="mcq-opts">{opts}</div></div>'
+            )
+        cls = "mcq-grid-2" if len(cards) >= 2 else ""
+        return f'<div class="{cls}">{"".join(cards)}</div>'
+
+    if bt == BlockType.MATCHING:
+        d = block.data or {}
+        lefts = d.get("left_items") or []
+        rights = d.get("right_items") or []
+        rows = []
+        for i in range(max(len(lefts), len(rights))):
+            lt = _esc(lefts[i]) if i < len(lefts) else ""
+            rt = _esc(rights[i]) if i < len(rights) else ""
+            rows.append(
+                f'<div class="match-left">{lt}</div>'
+                f'<div class="match-dots"><span class="dot-l"></span><span class="dot-r"></span></div>'
+                f'<div class="match-right">{rt}</div>'
+            )
+        hdr = f'<div class="block-instr">{_esc(block.title)}</div>' if block.title else ""
+        return f'{hdr}<div class="match-grid">{"".join(rows)}</div>'
+
+    if bt == BlockType.WORD_SEARCH:
+        grid = (block.data or {}).get("grid") or []
+        trs = "".join("<tr>" + "".join(f"<td>{_esc(ch)}</td>" for ch in row) + "</tr>" for row in grid)
+        words = block.items or []
+        w_html = f'<div class="callout"><strong>Word Bank:</strong> {" &nbsp;•&nbsp; ".join(_esc(w) for w in words[:12])}</div>' if words else ""
+        instr = f'<div class="block-instr">{_esc(block.text)}</div>' if block.text else ""
+        return f'{instr}<table class="ws-table">{trs}</table>{w_html}'
+
+    if bt in (BlockType.FILL_BLANK, BlockType.TRUE_FALSE):
+        instr = f'<div class="block-instr">{_esc(block.text)}</div>' if block.text else ""
+        items_list = block.items or []
+        cards = []
+        for idx, it in enumerate(items_list, start=1):
+            raw_txt = it.get("prompt", it) if isinstance(it, dict) else it
+            raw_txt = re.sub(r"^\s*\d+\s*[.)]\s*", "", str(raw_txt).strip())
+            low_txt = raw_txt.lower()
+            p_txt = _esc(raw_txt)
+            suffix = ' <span class="tf-badge">[ True / False ]</span>' if bt == BlockType.TRUE_FALSE else ""
+            widget_html = ""
+            if any(w in low_txt for w in ("draw ", "sketch ", "colour ", "color ")) and "____" not in raw_txt:
+                widget_html = '<div class="draw-box">Draw / Colour here</div>'
+            elif "____" in raw_txt or any(w in low_txt for w in ("write a sentence", "dictation")):
+                widget_html = '<div class="write-lines"><span></span><span></span></div>'
+            elif "☐" in raw_txt or "tick" in low_txt:
+                widget_html = '<div class="check-row"><span class="chk-box"></span><span>Done / Checked</span></div>'
+            cards.append(
+                f'<div class="activity-card">'
+                f'<div class="act-head"><span class="act-num-pill">{idx}</span><span class="act-body">{p_txt}{suffix}</span></div>'
+                f'{widget_html}'
+                f'</div>'
+            )
+        if len(cards) >= 2:
+            return f'{instr}<div class="activity-cards-2col">{"".join(cards)}</div>'
+        return f'{instr}<div class="slot-col">{"".join(cards)}</div>'
+
+    if bt == BlockType.SUBHEADING:
+        return f'<h4 class="block-subheading">{_esc(block.text)}</h4>'
+
+    if bt == BlockType.MATH_EXPRESSION:
+        items_html = "".join(f'<div class="math-line">{_esc(x)}</div>' for x in (block.items or ([block.text] if block.text else [])))
+        lbl = f'<div class="accent-label">{_esc(block.title)}</div>' if block.title else ""
+        return f'<div class="math-block">{lbl}{items_html}</div>'
+
+    if bt == BlockType.DEFINITION:
+        lis = []
+        for it in (block.items or []):
+            if isinstance(it, dict):
+                lis.append(f'<li><strong>{_esc(it.get("term", ""))}:</strong> {_esc(it.get("definition", ""))}</li>')
+            else:
+                lis.append(f"<li>{_esc(it)}</li>")
+        lbl = f'<div class="accent-label">{_esc(block.title)}</div>' if block.title else ""
+        return f'<div class="accent-section definition-box">{lbl}<ul class="clean-list">{"".join(lis)}</ul></div>'
+
+    if bt == BlockType.TABLE:
+        rows = block.items or []
+        trs = "".join(
+            "<tr>" + "".join(f"<td>{_esc(c)}</td>" for c in (r if isinstance(r, list) else [r])) + "</tr>"
+            for r in rows
+        )
+        return f'<table class="data-table edu-table">{trs}</table>'
+
+    return ""
+
+
+def _load_academy_logo_data_uri(book: BookProject, project_dir: Optional[Path]) -> str:
+    """Loads custom uploaded logo or mandatory bundled MI WAY Academy logo."""
+    candidates: List[Path] = []
+    logo_cfg = getattr(book.config, "logo", None)
+    if project_dir:
+        for rel in (
+            getattr(logo_cfg, "custom_logo_path", "") if logo_cfg else "",
+            getattr(book.config, "footer_image_path", "") or "",
+        ):
+            if rel:
+                candidates.append(project_dir / rel)
+    static_logo = Path(__file__).resolve().parents[3] / "static" / "academy-logo.png"
+    public_logo = Path(__file__).resolve().parents[4] / "frontend" / "public" / "miway-logo.png"
+    candidates.extend([static_logo, public_logo])
+
+    for cand in candidates:
+        try:
+            if cand.exists() and cand.is_file():
+                ext = cand.suffix.lower()
+                raw = cand.read_bytes()
+                if ext == ".svg":
+                    return "data:image/svg+xml;base64," + base64.b64encode(raw).decode("ascii")
+                mime = "image/jpeg" if ext in (".jpg", ".jpeg") else "image/png"
+                return f"data:{mime};base64," + base64.b64encode(raw).decode("ascii")
+        except Exception:
+            continue
+
+    # Crisp vector emblem fallback if PNG asset is unavailable
+    primary = getattr(book.config, "primary_color", "#1B7F5C") or "#1B7F5C"
+    fallback_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="40" viewBox="0 0 140 40">'
+        f'<rect x="1" y="1" width="138" height="38" rx="8" fill="#FFFFFF" stroke="{primary}" stroke-width="1.5"/>'
+        f'<circle cx="20" cy="20" r="10" fill="{primary}"/>'
+        '<text x="20" y="24" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF">M</text>'
+        f'<text x="38" y="24" font-family="Arial,sans-serif" font-size="12" font-weight="bold" fill="{primary}">MI WAY ACADEMY</text>'
+        '</svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(fallback_svg.encode("utf-8")).decode("ascii")
+
+
+def _resolved_typography_map(book: BookProject, h_font: str, b_font: str, b_size: float) -> Dict[str, Dict[str, Any]]:
+    """Merges granular user TypographySettings over intelligent defaults, keeping body >= grade min."""
+    defaults = default_typography_dict(grade=book.config.grade, heading_font=h_font, body_font=b_font)
+    min_pt = get_grade_min_body_pt(book.config.grade, book.config.age_group)
+    defaults["body"]["font_size"] = max(min_pt, b_size)
+    defaults["paragraph"]["font_size"] = max(min_pt, b_size)
+
+    user_typo = getattr(book.config, "typography", None)
+    if user_typo is None:
+        return defaults
+    user_dict = user_typo.model_dump(exclude_none=True) if hasattr(user_typo, "model_dump") else (user_typo if isinstance(user_typo, dict) else {})
+    merged: Dict[str, Dict[str, Any]] = {}
+    for key, base_vals in defaults.items():
+        grp = dict(base_vals)
+        override = user_dict.get(key) or {}
+        if isinstance(override, dict):
+            for k, v in override.items():
+                if v is not None and v != "":
+                    grp[k] = v
+        if key in ("body", "paragraph"):
+            try:
+                grp["font_size"] = max(min_pt, float(grp["font_size"]))
+            except Exception:
+                grp["font_size"] = min_pt
+        merged[key] = grp
+    return merged
+
+
+def _typo_css_props(grp: Dict[str, Any], *, font_scale_override: Optional[str] = None) -> str:
+    fam = _esc(grp.get("font_family") or "Segoe UI")
+    fs = font_scale_override if font_scale_override else f"{float(grp.get('font_size') or 11.0):g}pt"
+    fw = _esc(grp.get("font_weight") or "normal")
+    lh = float(grp.get("line_height") or 1.55)
+    ls = float(grp.get("letter_spacing") or 0.0)
+    ta = _esc(grp.get("text_align") or "left")
+    return (
+        f'font-family: "{fam}", "Nirmala UI", "Arial", sans-serif; '
+        f"font-size: {fs}; font-weight: {fw}; line-height: {lh}; "
+        f"letter-spacing: {ls:g}em; text-align: {ta};"
+    )
+
+
+def _build_local_font_faces() -> str:
+    """Embeds local font files via @font-face (zero CDN dependency), including Nirmala.ttc for Tamil/Hindi."""
+    rules: List[str] = []
+    # Check local project fonts directory first (backend/app/static/fonts & backend/assets/fonts)
+    for repo_fonts in (
+        Path(__file__).resolve().parents[2] / "static" / "fonts",
+        Path(__file__).resolve().parents[3] / "assets" / "fonts",
+    ):
+        if repo_fonts.exists():
+            for fp in repo_fonts.iterdir():
+                if fp.suffix.lower() in (".ttf", ".otf", ".woff2", ".woff"):
+                    fam = fp.stem.replace("-", " ").replace("_", " ")
+                    rules.append(
+                        f'@font-face {{ font-family: "{_esc(fam)}"; src: url("{fp.resolve().as_uri()}"); font-display: block; }}'
+                    )
+
+    win_fonts = Path(r"C:\Windows\Fonts")
+    system_map = [
+        ("Arial", win_fonts / "arial.ttf", "normal"),
+        ("Arial", win_fonts / "arialbd.ttf", "bold"),
+        ("Georgia", win_fonts / "georgia.ttf", "normal"),
+        ("Georgia", win_fonts / "georgiab.ttf", "bold"),
+        ("Nirmala UI", win_fonts / "Nirmala.ttc", "normal"),
+    ]
+    for fam, fp, weight in system_map:
+        if fp.exists():
+            rules.append(
+                f'@font-face {{ font-family: "{fam}"; src: url("{fp.as_uri()}"); font-weight: {weight}; font-display: block; }}'
+            )
+    return "\n    ".join(rules)
+
+
+def _html_lang_code(language: str) -> str:
+    lang = (language or "en").lower()
+    if "tamil" in lang or lang == "ta":
+        return "ta"
+    if "hindi" in lang or lang == "hi":
+        return "hi"
+    return "en"
+
+
+def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False) -> str:
+    tokens = resolve_design_tokens(book)
+    theme = tokens["theme"]
+    primary = theme["primary_color"]
+    secondary = theme["secondary_color"]
+    accent = theme.get("accent_color", primary)
+    surface = theme.get("surface_color", "#F0FDF4")
+    surface_alt = theme.get("surface_alt", "#FFFBEB")
+    h_font = book.config.heading_font or theme.get("heading_font", "Poppins")
+    b_font = book.config.body_font or theme.get("body_font", "Segoe UI")
+
+    t_scale = tokens["type_scale_pt"]
+    b_size = t_scale["body"]
+    h1_size = t_scale["h1"]
+    h2_size = t_scale["h2"]
+    line_h = tokens["line_height"]
+    sec_gap = tokens["section_gap_mm"]
+    margins = tokens["margins_mm"]
+    m_top = margins["top"]
+    m_bot = margins["bottom"]
+    m_in = margins["inner"]
+    m_out = margins["outer"]
+
+    is_landscape = book.config.dimensions.orientation == "landscape"
+    base_w = 297.0 if is_landscape else 210.0
+    base_h = 210.0 if is_landscape else 297.0
+    b = max(0.0, float(bleed_mm or 0.0))
+    page_w = f"{base_w + 2 * b:g}mm"
+    page_h = f"{base_h + 2 * b:g}mm"
+    p_top = m_top + b
+    p_bot = m_bot + b
+    p_in = m_in + b
+    p_out = m_out + b
+    border_style_name = getattr(book.config, "border_style", None) or "rounded_double"
+    border_enabled = tokens["border_enabled"] and str(border_style_name).lower() != "none"
+    header_style = tokens["header_style"]
+    logo_cfg = getattr(book.config, "logo", None)
+    logo_enabled = bool(getattr(logo_cfg, "enabled", True))
+    logo_show_interior = logo_enabled and bool(getattr(logo_cfg, "show_on_interior", True))
+    logo_pos = resolve_logo_position(book)
+    typo = _resolved_typography_map(book, h_font, b_font, b_size)
+    safe_pad = get_border_safe_padding_mm(
+        border_style_name,
+        logo_position=logo_pos,
+        logo_enabled=logo_show_interior,
+    )
+    safe_top = safe_pad["top"] + b
+    safe_right = safe_pad["right"] + b
+    safe_bot = safe_pad["bottom"] + b
+    safe_left = safe_pad["left"] + b
+    cover_pad = get_border_safe_padding_mm(
+        border_style_name,
+        logo_position=logo_pos,
+        logo_enabled=bool(logo_enabled and getattr(logo_cfg, "show_on_cover", True)),
+    )
+    border_inner, bw, bh = build_border_inner_svg(book)
+    border_bg_css = ""
+    border_bg_even_css = ""
+    if border_enabled and border_inner:
+        svg_doc = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{base_w + 2 * b:g}mm" '
+            f'height="{base_h + 2 * b:g}mm" viewBox="0 0 {bw} {bh}" preserveAspectRatio="none">'
+            f'{border_inner}</svg>'
+        )
+        svg_b64 = base64.b64encode(svg_doc.encode("utf-8")).decode("ascii")
+        border_bg_css = (
+            f'background-image: url("data:image/svg+xml;base64,{svg_b64}"); '
+            f'background-size: 100% 100%; background-repeat: no-repeat; background-position: center;'
+        )
+        if str(border_style_name).lower() in ("ribbon_spread", "gallery_spread", "prism_corners"):
+            # Odd pages show the outward-left corner first; even pages mirror to the right
+            mirrored_doc = (
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{base_w + 2 * b:g}mm" '
+                f'height="{base_h + 2 * b:g}mm" viewBox="0 0 {bw} {bh}" preserveAspectRatio="none">'
+                f'<g transform="translate({bw}, 0) scale(-1, 1)">{border_inner}</g></svg>'
+            )
+            mirrored_b64 = base64.b64encode(mirrored_doc.encode("utf-8")).decode("ascii")
+            border_bg_css = (
+                f'background-image: url("data:image/svg+xml;base64,{mirrored_b64}"); '
+                f'background-size: 100% 100%; background-repeat: no-repeat; background-position: center;'
+            )
+            border_bg_even_css = f'background-image: url("data:image/svg+xml;base64,{svg_b64}");'
+
+    header_css = (
+        f"padding: 2mm 0 3mm 0; border-bottom: 2px solid {primary}; margin-bottom: {sec_gap}mm;"
+        if header_style == "minimal_line"
+        else f"padding: 3mm 6mm; border-radius: 999px; background: {surface}; border: 1.5px solid {primary}; margin-bottom: {sec_gap}mm;"
+        if header_style == "pill"
+        else f"padding: 3mm 5mm; border-radius: 8px; background: {surface}; border: 1px solid {primary}35; border-left: 5px solid {primary}; margin-bottom: {sec_gap}mm;"
+    )
+
+    font_faces = _build_local_font_faces()
+    return f"""
+    {font_faces}
+    @page {{
+      size: {page_w} {page_h};
+      margin: 0;
+    }}
+    @page :left {{
+      margin: 0;
+    }}
+    @page :right {{
+      margin: 0;
+    }}
+    * {{ box-sizing: border-box; }}
+    html, body {{
+      margin: 0;
+      padding: 0;
+      font-family: "{_esc(b_font)}", "Nirmala UI", "Arial", sans-serif;
+      font-size: {tokens.get("body_font_size") or getattr(book.config, "body_font_size", None) or 11}pt;
+      color: #1E293B;
+      background: #FFFFFF;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      orphans: 3;
+      widows: 3;
+    }}
+    /* 5-level book typography scale (rem-based from root pt) */
+    h1, .super-heading {{ font-family: "{_esc(h_font)}", sans-serif; font-size: 2.2rem; line-height: 1.15; }}
+    h2, .heading {{ font-family: "{_esc(h_font)}", sans-serif; font-size: 1.65rem; line-height: 1.22; }}
+    h3, .subheading {{ font-family: "{_esc(h_font)}", sans-serif; font-size: 1.25rem; line-height: 1.3; }}
+    .note, .caption, figcaption {{ font-size: 0.82rem; line-height: 1.4; color: #475569; }}
+    p, li, .prose {{
+      orphans: 3;
+      widows: 3;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }}
+    .book-page.is-story p,
+    .book-page.is-story .prose:not(:has(.prose)) {{
+      {_typo_css_props(typo["paragraph"], font_scale_override="var(--body-pt, " + str(typo["paragraph"]["font_size"]) + "pt)")}
+      margin: 0 0 2.5mm 0;
+      word-spacing: normal;
+      background: {primary + "0F" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else "#FFFFFF"};
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 4px 14px rgba(15,23,42,0.08);
+      {f"border-left: 6px solid {primary};" if getattr(book.config, "card_style", "left_accent") == "left_accent" else ""}
+      {f"border: 2px solid {primary};" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
+      {f"border-top: 6px solid {primary}; border-left: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
+      {f"border: 1.5px solid {primary}40;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
+      {f"border: 2px dashed {primary};" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
+    }}
+    .book-page.is-story .image-card img,
+    .book-page.is-story .image-slot img {{
+      max-width: 100%;
+      max-height: 85mm;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }}
+    h1, h2, h3, .page-title, .block-heading, .accent-label {{
+      break-after: avoid;
+      page-break-after: avoid;
+    }}
+    .accent-section, .callout, .media-frame, .mcq-item, .match-grid, .ws-table, .data-table, .toc-row {{
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }}
+    .book-page.is-story .image-card,
+    .book-page.is-story .image-slot {{
+      min-height: 75mm;
+      margin: 10pt 0;
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }}
+    .book-page.is-continuation .page-header {{
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid {primary}25;
+      border-radius: 0;
+      padding: 0 0 2mm 0;
+      margin-bottom: 4mm;
+    }}
+    .book-page.is-continuation .page-header h1,
+    .book-page.is-continuation .page-header .page-title {{
+      font-size: 9.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+      color: #64748B;
+    }}
+    .book-page.is-story:not(.is-continuation) .page-header {{
+      margin-bottom: {sec_gap}mm;
+    }}
+    .book-page.is-story:not(.is-continuation) .page-header .page-title {{
+      font-size: {h1_size}pt;
+    }}
+    .book-page {{
+      --body-pt: {float(typo["body"]["font_size"]):g}pt;
+      --sec-gap: {sec_gap}mm;
+      --line-h: {float(typo["body"]["line_height"]):g};
+      width: {page_w};
+      height: {page_h};
+      min-height: {page_h};
+      box-sizing: border-box;
+      margin: 0;
+      padding: {safe_top:g}mm {safe_right:g}mm {safe_bot:g}mm {safe_left:g}mm;
+      position: relative;
+      display: block;
+      background-color: #FFFFFF;
+      {border_bg_css}
+      break-after: page;
+      page-break-after: always;
+      overflow: hidden;
+    }}
+    .book-page:nth-child(even) {{
+      /* Mirrored recto/verso marker retained for duplex alignment compatibility */
+      --page-parity: even;
+      {border_bg_even_css}
+    }}
+    .academy-logo {{
+      position: absolute;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      pointer-events: none;
+      max-height: {float(getattr(logo_cfg, "height_mm", 10.5) if logo_cfg else 10.5):g}mm;
+      max-width: 34mm;
+      background: rgba(255, 255, 255, 0.92);
+      border-radius: 4px;
+      padding: 0.8mm 1.5mm;
+    }}
+    .academy-logo img {{
+      height: {float(getattr(logo_cfg, "height_mm", 10.5) if logo_cfg else 10.5):g}mm;
+      width: auto;
+      max-width: 31mm;
+      object-fit: contain;
+      display: block;
+    }}
+    .academy-logo.pos-top_left {{ top: {13.5 + b:g}mm; left: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .academy-logo.pos-top_right {{ top: {13.5 + b:g}mm; right: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .academy-logo.pos-bottom_left {{ bottom: {13.0 + b:g}mm; left: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .academy-logo.pos-bottom_right {{ bottom: {13.0 + b:g}mm; right: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .book-page-inner {{
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      min-height: 0;
+    }}
+    .book-page + .book-page {{
+      break-before: page;
+      page-break-before: always;
+    }}
+    .book-page:last-child {{ break-after: auto; page-break-after: auto; }}
+    .book-page.is-cover {{
+      background-color: {surface};
+      padding: {cover_pad["top"] + b:g}mm {cover_pad["right"] + b:g}mm {cover_pad["bottom"] + b:g}mm {cover_pad["left"] + b:g}mm;
+    }}
+    .book-page.is-cover .book-page-inner > .slot-col {{
+      flex: 1 1 auto;
+      justify-content: space-evenly;
+      gap: 6mm;
+    }}
+    .page-frame-svg {{
+      display: none;
+    }}
+    .crop-marks {{
+      display: {"block" if crop_marks else "none"};
+      position: absolute;
+      inset: {b:g}mm;
+      pointer-events: none;
+    }}
+    .cm {{
+      position: absolute;
+      width: 4mm;
+      height: 4mm;
+    }}
+    .cm-tl {{ top: -4mm; left: -4mm; border-right: 0.25mm solid #000; border-bottom: 0.25mm solid #000; }}
+    .cm-tr {{ top: -4mm; right: -4mm; border-left: 0.25mm solid #000; border-bottom: 0.25mm solid #000; }}
+    .cm-bl {{ bottom: -4mm; left: -4mm; border-right: 0.25mm solid #000; border-top: 0.25mm solid #000; }}
+    .cm-br {{ bottom: -4mm; right: -4mm; border-left: 0.25mm solid #000; border-top: 0.25mm solid #000; }}
+    .page-header {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4mm;
+      {header_css}
+      flex-shrink: 0;
+    }}
+    .chapter-pill {{
+      display: inline-block;
+      background: {secondary};
+      color: {_contrast_text(secondary)};
+      font-size: 8.5pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 2px;
+    }}
+    .page-title {{
+      {_typo_css_props(typo["chapter_title"])}
+      color: {primary};
+      margin: 0;
+    }}
+    .block-heading {{
+      {_typo_css_props(typo["section_heading"])}
+      color: {primary};
+      margin: 0 0 {float(typo["section_heading"].get("paragraph_spacing_mm", 2.0)):g}mm 0;
+    }}
+    .block-subheading {{
+      {_typo_css_props(typo["subheading"])}
+      color: #0F172A;
+      margin: 1mm 0 {float(typo["subheading"].get("paragraph_spacing_mm", 1.5)):g}mm 0;
+    }}
+    .block-instr {{
+      font-weight: 700;
+      color: {primary};
+      font-size: {b_size}pt;
+      margin-bottom: 2mm;
+    }}
+    .page-body {{
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: var(--body-justify, flex-start);
+      gap: var(--sec-gap, {sec_gap}mm);
+      min-height: 0;
+      overflow: hidden;
+    }}
+    .page-body.layout-hero-top {{
+      display: grid;
+      grid-template-columns: 1fr;
+      grid-template-rows: auto auto;
+      gap: var(--sec-gap, {sec_gap}mm);
+      align-content: var(--body-justify, space-evenly);
+    }}
+    .page-body.layout-hero-top .slot-hero {{
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }}
+    .page-body.layout-hero-top .slot-hero .media-frame {{
+      max-height: 112mm;
+    }}
+    .page-body.layout-split-2col {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-auto-rows: auto;
+      gap: var(--sec-gap, {sec_gap}mm) 5.5mm;
+      align-items: center;
+      align-content: var(--body-justify, space-evenly);
+    }}
+    .page-body.layout-split-2col .slot-full {{
+      grid-column: 1 / -1;
+    }}
+    .page-body.layout-text-focus {{
+      display: flex;
+      flex-direction: column;
+      justify-content: var(--body-justify, space-evenly);
+      gap: var(--sec-gap, {sec_gap}mm);
+    }}
+    .book-page.is-toc .page-body.layout-text-focus,
+    .book-page.is-back-cover .page-body.layout-text-focus {{
+      justify-content: flex-start;
+    }}
+    .page-body.layout-activity-grid {{
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 4mm;
+      align-content: var(--body-justify, space-between);
+    }}
+    .page-body.layout-activity-grid .slot-activity-2col {{
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4mm;
+      align-items: stretch;
+    }}
+    .activity-cards-2col {{
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 3.5mm;
+      align-items: stretch;
+    }}
+    .activity-card {{
+      background: #FAFCFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 3mm 3.5mm;
+      font-size: var(--body-pt, {b_size}pt);
+      line-height: 1.5;
+      color: #1E293B;
+    }}
+    .act-num {{ font-weight: 700; color: {primary}; margin-right: 1mm; }}
+    .tf-badge {{ font-weight: 700; color: {primary}; font-size: 9pt; }}
+    .slot-aside-grid {{
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 5mm;
+      align-items: start;
+    }}
+    .slot-aside-grid.img-right {{
+      grid-template-columns: 1.25fr 1fr;
+    }}
+    .slot-col {{
+      display: flex;
+      flex-direction: column;
+      gap: 4mm;
+    }}
+    .prose {{
+      {_typo_css_props(typo["paragraph"], font_scale_override="var(--body-pt, " + str(typo["paragraph"]["font_size"]) + "pt)")}
+      line-height: var(--line-h, {float(typo["paragraph"]["line_height"]):g});
+      color: #1E293B;
+    }}
+    .prose.slot-sm {{ font-size: {max(10.0, float(typo["paragraph"]["font_size"]) - 1.0):g}pt; }}
+    .prose.slot-lg {{ font-size: {min(18.0, float(typo["paragraph"]["font_size"]) + 1.5):g}pt; }}
+    .prose p {{ margin: 0 0 {float(typo["paragraph"].get("paragraph_spacing_mm", 3.2)):g}mm 0; }}
+    .prose p:last-child {{ margin-bottom: 0; }}
+    .math-block {{
+      background: {surface};
+      border: 1.5px solid {primary}45;
+      border-left: 4px solid {primary};
+      border-radius: 8px;
+      padding: 3mm 4mm;
+    }}
+    .math-line {{
+      {_typo_css_props(typo["math_expression"])}
+      color: #0F172A;
+      margin: 1mm 0;
+    }}
+    .definition-box li strong {{ color: {primary}; }}
+    .edu-table {{ width: 100%; border-collapse: collapse; margin: 2mm 0; {_typo_css_props(typo["table"])} }}
+    .edu-table td {{ padding: 2mm 3mm; border: 1px solid #CBD5E1; width: auto; height: auto; text-align: left; font-family: inherit; }}
+    .edu-table tr:first-child td {{ background: {surface}; font-weight: 700; color: {primary}; }}
+    .media-frame {{
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }}
+    .media-caption {{
+      font-size: 9.5pt;
+      font-weight: 600;
+      color: {primary};
+      margin-bottom: 2mm;
+    }}
+    .accent-section {{
+      border-left: 3.5px solid {primary};
+      padding: 1mm 0 1mm 4mm;
+    }}
+    .accent-label {{
+      font-family: "{_esc(h_font)}", sans-serif;
+      font-size: 9.5pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: {primary};
+      margin: 0 0 2mm 0;
+    }}
+    .clean-list {{
+      margin: 0;
+      padding-left: 5mm;
+      font-size: var(--body-pt, {b_size}pt);
+      line-height: var(--line-h, {line_h});
+    }}
+    .clean-list li {{ margin-bottom: 1.5mm; }}
+    .callout {{
+      background: {surface_alt};
+      border-left: 4px solid {secondary};
+      border-radius: 6px;
+      padding: 3mm 4mm;
+      font-size: {max(10.0, b_size - 0.5)}pt;
+      font-weight: 500;
+      line-height: 1.5;
+      color: #78350F;
+    }}
+    .toc-row {{
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      padding: 2.5mm 1mm;
+      border-bottom: 1px solid #E2E8F0;
+      font-size: {b_size}pt;
+    }}
+    .toc-row, .toc-title, .toc-num, .toc-page {{ font-family: inherit; }}
+    .toc-num {{ font-weight: 700; color: {primary}; min-width: 7mm; }}
+    .toc-title {{ font-weight: 600; color: #0F172A; }}
+    .toc-dots {{ flex: 1; border-bottom: 1.5px dotted #CBD5E1; margin: 0 2mm; }}
+    .toc-page {{ font-weight: 700; color: {primary}; }}
+    .mcq-grid-2 {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4mm 6mm;
+    }}
+    .mcq-item {{
+      background: #FAFCFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 3mm 3.5mm;
+      margin-bottom: 0;
+    }}
+    .mcq-q {{ font-weight: 600; font-size: {b_size}pt; line-height: 1.5; margin-bottom: 2mm; }}
+    .mcq-opts {{ display: flex; flex-direction: column; gap: 1mm; padding-left: 4mm; font-size: {max(10.0, b_size - 0.5)}pt; line-height: 1.45; }}
+    .match-grid {{
+      display: grid;
+      grid-template-columns: 1fr 9mm 1.35fr;
+      gap: 3mm 2mm;
+      align-items: center;
+    }}
+    .match-left {{
+      background: {surface};
+      border: 1.2px solid {primary};
+      border-radius: 6px;
+      padding: 2.5mm 3mm;
+      font-weight: 700;
+      font-size: {max(10.0, b_size - 0.5)}pt;
+    }}
+    .match-right {{
+      background: #FEFCE8;
+      border: 1.2px solid {secondary};
+      border-radius: 6px;
+      padding: 2.5mm 3mm;
+      font-size: {max(10.0, b_size - 0.5)}pt;
+      line-height: 1.4;
+    }}
+    .match-dots {{ display: flex; justify-content: space-between; align-items: center; }}
+    .dot-l {{ width: 9px; height: 9px; border-radius: 50%; background: {primary}; }}
+    .dot-r {{ width: 9px; height: 9px; border-radius: 50%; background: {secondary}; }}
+    .ws-table, .data-table {{ border-collapse: collapse; margin: 0 auto; border: 2px solid {primary}; }}
+    .ws-table td, .data-table td {{
+      width: 30px; height: 30px; text-align: center;
+      font-family: "Courier New", monospace; font-weight: 700; font-size: 12pt;
+      border: 1px solid #E2E8F0;
+    }}
+    .book-page.is-cover .page-footer {{
+      display: none;
+    }}
+    .cover-grade-circle {{
+      position: absolute;
+      top: {10 + b:g}mm;
+      left: {15 + b:g}mm;
+      z-index: 7;
+      width: 20mm;
+      height: 20mm;
+      border-radius: 50%;
+      background: linear-gradient(135deg, {primary} 0%, {accent} 100%);
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+      border: 2.5px solid #FFFFFF;
+      text-align: center;
+      line-height: 1;
+    }}
+    .cover-grade-circle .cg-lbl {{
+      font-size: 6.5pt;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.92;
+    }}
+    .cover-grade-circle .cg-num {{
+      font-size: 16pt;
+      font-weight: 800;
+      margin-top: 0.5mm;
+    }}
+    .cover-highlights {{
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 2.5mm;
+      margin: 2mm auto 0 auto;
+    }}
+    .cover-chip {{
+      background: #FFFFFF;
+      border: 1.5px solid {primary}44;
+      color: {primary};
+      font-size: 8.5pt;
+      font-weight: 600;
+      padding: 1.2mm 3.5mm;
+      border-radius: 999px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }}
+    .cover-student-box {{
+      width: 82%;
+      margin: 2mm auto 0 auto;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1.5px dashed {primary}55;
+      border-radius: 10px;
+      padding: 2.5mm 4mm;
+      display: flex;
+      justify-content: space-between;
+      gap: 4mm;
+      font-size: 8.5pt;
+      color: #475569;
+    }}
+    .page-footer {{
+      margin-top: 4mm;
+      padding-top: 2mm;
+      border-top: 1px solid #E2E8F0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 8.5pt;
+      color: #64748B;
+      flex-shrink: 0;
+    }}
+    .page-badge {{
+      background: {primary};
+      color: {_contrast_text(primary)};
+      font-weight: 700;
+      padding: 2px 12px;
+      border-radius: 999px;
+      font-size: 9pt;
+    }}
+    .cover-pill {{
+      background: {primary};
+      color: {_contrast_text(primary)};
+      padding: 2.5mm 5mm;
+      border-radius: 999px;
+      {_typo_css_props(typo["cover_meta"])}
+    }}
+    .cover-title {{
+      {_typo_css_props(typo["cover_title"])}
+      color: {primary};
+      margin: 4mm 0 2mm 0;
+    }}
+    .cover-sub {{ {_typo_css_props(typo["cover_subtitle"])} color: #475569; margin: 0 0 3mm 0; }}
+    .cover-footer {{
+      background: #FFFFFF;
+      border: 1.5px solid {secondary};
+      border-radius: 10px;
+      padding: 3mm 5mm;
+      {_typo_css_props(typo["cover_author"])}
+    }}
+    .page-footer {{
+      margin-top: 4mm;
+      padding-top: 2mm;
+      border-top: 1px solid #E2E8F0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid #CBD5E1;
+      padding-top: 4px;
+      {_typo_css_props(typo["footer"])}
+      color: #64748B;
+      flex-shrink: 0;
+    }}
+    .page-badge {{
+      background: {"transparent" if getattr(book.config, "page_number_style", "circle") == "bold" else primary};
+      color: {primary if getattr(book.config, "page_number_style", "circle") == "bold" else _contrast_text(primary)};
+      padding: {"0" if getattr(book.config, "page_number_style", "circle") == "bold" else ("2px 8px" if getattr(book.config, "page_number_style", "circle") == "square" else "2px 12px")};
+      border-radius: {"0" if getattr(book.config, "page_number_style", "circle") == "bold" else ("6px" if getattr(book.config, "page_number_style", "circle") == "square" else "999px")};
+      border: {"2px solid #1E1B4B" if getattr(book.config, "page_number_style", "circle") == "square" else "none"};
+      box-shadow: {"0 2px 0 #1E1B4B" if getattr(book.config, "page_number_style", "circle") == "square" else "none"};
+      font-weight: {"800" if getattr(book.config, "page_number_style", "circle") == "bold" else "700"};
+      {_typo_css_props(typo["page_number"])}
+    }}
+    .act-num, .card-num {{
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 24px;
+      padding: 0 6px;
+      flex-shrink: 0;
+      margin-right: 6px;
+      background: {"transparent" if getattr(book.config, "activity_number_style", "circle") == "bold" else primary};
+      color: {primary if getattr(book.config, "activity_number_style", "circle") == "bold" else _contrast_text(primary)};
+      border-radius: {"0" if getattr(book.config, "activity_number_style", "circle") == "bold" else ("6px" if getattr(book.config, "activity_number_style", "circle") == "square" else "999px")};
+      border: {"2px solid #1E1B4B" if getattr(book.config, "activity_number_style", "circle") == "square" else "none"};
+      box-shadow: {"0 2px 0 #1E1B4B" if getattr(book.config, "activity_number_style", "circle") == "square" else "none"};
+      font-weight: 800;
+    }}
+    img.fluent-emoji {{
+      height: {int(getattr(book.config, "emoji_size", 20) or 20)}px;
+      width: {int(getattr(book.config, "emoji_size", 20) or 20)}px;
+      max-height: none;
+      max-width: none;
+      vertical-align: -0.25em;
+      display: inline-block;
+      object-fit: contain;
+      margin: 0 2px;
+    }}
+    h1 img.fluent-emoji, h2 img.fluent-emoji, h3 img.fluent-emoji, h4 img.fluent-emoji, .card-title img.fluent-emoji, .act-title img.fluent-emoji, div:has(> .act-num) img.fluent-emoji {{
+      height: {int(getattr(book.config, "title_emoji_size", 24) or 24)}px;
+      width: {int(getattr(book.config, "title_emoji_size", 24) or 24)}px;
+    }}
+    .ai-custom-page, .ai-custom-page p, .ai-custom-page li, .ai-custom-page td, .ai-custom-page th, .ai-custom-page label {{
+      {_typo_css_props(typo["paragraph"], font_scale_override="var(--body-pt, " + str(typo["paragraph"]["font_size"]) + "pt)")}
+      line-height: var(--line-h, {float(typo["paragraph"]["line_height"]):g});
+    }}
+    .ai-custom-page h2, .ai-custom-page h3, .ai-custom-page h4, .ai-custom-page .card-title, .ai-custom-page .act-title {{
+      {_typo_css_props(typo["section_heading"])}
+    }}
+    {"" if getattr(book.config, "card_style", "left_accent") == "left_accent" else f'''
+    .ai-custom-page div[style*="border-radius"] {{
+      border-left: none;
+      {"border: 2px solid " + primary + "; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
+      {"border-top: 6px solid " + primary + "; border-left: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
+      {"border: 1.5px solid " + primary + "40; background: " + primary + "0F;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
+      {"border: 2px dashed " + primary + "; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
+    }}
+    '''}
+    .toc-row {{
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      padding: 2.5mm 1mm;
+      border-bottom: 1px solid #E2E8F0;
+      {_typo_css_props(typo["toc"])}
+    }}
+    .mcq-q {{ {_typo_css_props(typo["question"])} margin-bottom: 2mm; }}
+    .mcq-opts {{ display: flex; flex-direction: column; gap: 1mm; padding-left: 4mm; {_typo_css_props(typo["answer"])} }}
+    .activity-card {{
+      background: #FAFCFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 3mm 3.5mm;
+      {_typo_css_props(typo["activity"])}
+      color: #1E293B;
+    }}
+    .accent-text {{ color: {accent}; }}
+
+    /* ---- Interactive Workbook Widgets (Draw boxes, Writing lines, Pill badges) ---- */
+    .act-head {{
+      display: flex;
+      align-items: flex-start;
+      gap: 2.2mm;
+    }}
+    .act-num-pill {{
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 5.5mm;
+      height: 5.5mm;
+      padding: 0 1.4mm;
+      border-radius: 6px;
+      background: {primary};
+      color: {_contrast_text(primary)};
+      font-size: 8.5pt;
+      font-weight: 700;
+      line-height: 1;
+      margin-top: 0.4mm;
+    }}
+    .act-body {{
+      flex: 1 1 auto;
+    }}
+    .draw-box {{
+      margin-top: 2.2mm;
+      height: 14mm;
+      border: 1.5px dashed #94A3B8;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.75);
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 1.2mm 2.5mm;
+      font-size: 7.5pt;
+      color: #94A3B8;
+      font-weight: 600;
+    }}
+    .write-lines {{
+      margin-top: 2mm;
+      display: flex;
+      flex-direction: column;
+      gap: 2.2mm;
+      border-top: 1.5px solid #DC2626;
+      border-bottom: 1.5px solid #DC2626;
+      padding: 2mm 0;
+    }}
+    .write-lines span {{
+      display: block;
+      height: 0;
+      border-bottom: 1px dashed #93C5FD;
+    }}
+    .check-row {{
+      margin-top: 1.8mm;
+      display: flex;
+      align-items: center;
+      gap: 2mm;
+      font-size: 8.5pt;
+      color: #64748B;
+    }}
+    .chk-box {{
+      width: 4mm;
+      height: 4mm;
+      border: 1.5px solid {primary};
+      border-radius: 3px;
+      background: #FFFFFF;
+      display: inline-block;
+    }}
+    /* ---- AI Custom Page Grid & MIWAY K-1 Typography Scale ---- */
+    .ai-custom-page {{
+      width: 100%;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4.5mm;
+      font-size: 15.5px;
+      line-height: 1.55;
+      color: #0F172A;
+    }}
+    /* Ensure inner cards inside AI custom HTML are ALWAYS crisp white with 6px left stripe & strong box-shadow */
+    .ai-custom-page [style*="border-left"] {{
+      background-color: #FFFFFF;
+      border-left-width: 6px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.06);
+      border-radius: 16px;
+      margin-bottom: 4mm;
+      padding: 4mm 5mm;
+    }}
+    .ai-custom-page [style*="border-radius:50%"],
+    .ai-custom-page [style*="border-radius: 50%"] {{
+      margin-bottom: 1.5mm;
+      vertical-align: middle;
+    }}
+    .ai-custom-page h1 {{
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1.15;
+      color: {primary};
+    }}
+    .ai-custom-page h2 {{
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: #0F172A;
+      margin-bottom: 2.5mm;
+    }}
+    .ai-custom-page h3,
+    .ai-custom-page .subheading {{
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: #475569;
+      margin-bottom: 2.5mm;
+    }}
+    .ai-custom-page p,
+    .ai-custom-page li,
+    .ai-custom-page td,
+    .ai-custom-page th,
+    .ai-custom-page label,
+    .ai-custom-page input {{
+      font-size: 18px;
+      line-height: 1.5;
+      margin-top: 0;
+      margin-bottom: 1.5mm;
+    }}
+    .ai-custom-page small,
+    .ai-custom-page .teacher-note {{
+      font-size: 10px;
+      font-style: italic;
+      line-height: 1.35;
+    }}
+    .ai-custom-page,
+    .ai-custom-page * {{
+      max-width: 100%;
+      box-sizing: border-box;
+      word-break: normal;
+      overflow-wrap: break-word;
+      font-family: inherit;
+    }}
+    /* Left-accent rounded white card style with crisp box-shadow & rotating colours */
+    .activity-card,
+    .mcq-item,
+    .callout,
+    .definition-box,
+    .math-block {{
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+    }}
+    .activity-card {{
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-left: 5px solid #7C3AED;
+      border-radius: 14px;
+    }}
+    .activity-card:nth-child(6n+2) {{ border-left-color: #0D9488; }}
+    .activity-card:nth-child(6n+3) {{ border-left-color: #EA580C; }}
+    .activity-card:nth-child(6n+4) {{ border-left-color: #2563EB; }}
+    .activity-card:nth-child(6n+5) {{ border-left-color: #E11D48; }}
+    .activity-card:nth-child(6n+6) {{ border-left-color: #D97706; }}
+    .ai-custom-page > div {{
+      width: 100%;
+    }}
+    .ai-custom-page [style*="display:flex"],
+    .ai-custom-page [style*="display: flex"] {{
+      flex-wrap: wrap;
+    }}
+    .ai-custom-page input {{
+      min-width: 16mm;
+      padding: 0 2mm;
+      text-align: center;
+      box-sizing: border-box;
+    }}
+    .ai-custom-page img {{
+      max-height: 46mm;
+      width: auto;
+      object-fit: contain;
+    }}
+
+    /* ---- Per-Book Shuffled Card Design Kits (User-selected page background preserved) ---- */
+    .book-page {{ background-color: {getattr(book.config, "page_bg_color", "#FFFFFF") or "#FFFFFF"}; }}
+
+    /* Kit 0: Sunny Playful — soft pastel tints, bold left stripes, pill headers */
+    .book-page.card-kit-0 .page-header {{
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid #EA580C;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0 0 2mm 0;
+    }}
+    .book-page.card-kit-0 .callout {{
+      background: #FEF9C3;
+      border: 1.5px dashed #EAB308;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+      color: #422006;
+    }}
+    .book-page.card-kit-0 .activity-card,
+    .book-page.card-kit-0 .mcq-item {{
+      background: #FFF1F2;
+      border: 1.5px solid #FECDD3;
+      border-left: 5px solid #E11D48;
+      border-radius: 14px;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+    }}
+    .book-page.card-kit-0 .definition-box {{
+      background: #F0FDF4;
+      border: 1.5px solid #86EFAC;
+      border-left: 5px solid #16A34A;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-0 .math-block {{
+      background: #EFF6FF;
+      border: 1.5px solid #93C5FD;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-0 .accent-section {{
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+    }}
+
+    /* Kit 1: Crisp Teal & Coral — white cards with bold rounded coloured outlines */
+    .book-page.card-kit-1 .page-header {{
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid #0F766E;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0 0 2mm 0;
+    }}
+    .book-page.card-kit-1 .callout {{
+      background: #F0FDFA;
+      border: 2px solid #14B8A6;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+      color: #134E4A;
+    }}
+    .book-page.card-kit-1 .activity-card,
+    .book-page.card-kit-1 .mcq-item {{
+      background: #FFFFFF;
+      border: 2px solid #FB7185;
+      border-radius: 14px;
+      box-shadow: 0 2px 0 rgba(251, 113, 133, 0.16);
+    }}
+    .book-page.card-kit-1 .definition-box {{
+      background: #FFFBEB;
+      border: 2px solid #F59E0B;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-1 .math-block {{
+      background: #FFFFFF;
+      border: 2px solid #1E3A8A;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-1 .accent-section {{
+      background: #FFFFFF;
+      border: 1.5px solid #94A3B8;
+      border-radius: 14px;
+      padding: 3.5mm 4.5mm;
+    }}
+
+    /* Kit 2: Warm Notebook — lavender/butter/sage soft tints & dashed accents */
+    .book-page.card-kit-2 .page-header {{
+      background: transparent;
+      border: none;
+      border-bottom: 3px dashed #7C3AED;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0 0 2mm 0;
+    }}
+    .book-page.card-kit-2 .callout {{
+      background: #FEF3C7;
+      border: 1.5px dashed #D97706;
+      border-radius: 12px;
+      padding: 3.5mm 4.5mm;
+      color: #451A03;
+    }}
+    .book-page.card-kit-2 .activity-card,
+    .book-page.card-kit-2 .mcq-item {{
+      background: #FFFFFF;
+      border: 1.5px dashed #8B5CF6;
+      border-radius: 12px;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, 0.06);
+    }}
+    .book-page.card-kit-2 .definition-box {{
+      background: #ECFDF5;
+      border: 1.5px solid #6EE7B7;
+      border-radius: 12px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-2 .math-block {{
+      background: #F5F3FF;
+      border: 1.5px solid #C4B5FD;
+      border-radius: 12px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-2 .accent-section {{
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      border-radius: 12px;
+      padding: 3.5mm 4.5mm;
+    }}
+
+    /* Kit 3: Modern Studio — clean top-bar cards with subtle elevation */
+    .book-page.card-kit-3 .page-header {{
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid {primary};
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0 0 2mm 0;
+    }}
+    .book-page.card-kit-3 .callout {{
+      background: #F0F9FF;
+      border: 1px solid #BAE6FD;
+      border-top: 4px solid #0284C7;
+      border-radius: 10px;
+      padding: 3.5mm 4.5mm;
+      color: #0C4A6E;
+    }}
+    .book-page.card-kit-3 .activity-card,
+    .book-page.card-kit-3 .mcq-item {{
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-top: 4px solid {accent};
+      border-radius: 10px;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+    }}
+    .book-page.card-kit-3 .definition-box {{
+      background: #FDF4FF;
+      border: 1px solid #F5D0FE;
+      border-top: 4px solid #A21CAF;
+      border-radius: 10px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-3 .math-block {{
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-top: 4px solid #334155;
+      border-radius: 10px;
+      padding: 3.5mm 4.5mm;
+    }}
+    .book-page.card-kit-3 .accent-section {{
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-top: 3px solid {secondary};
+      border-radius: 10px;
+      padding: 3.5mm 4.5mm;
+    }}
+    """
+
+
+def _render_single_page_inner(
+    book: BookProject,
+    page: PageData,
+    all_pages: List[PageData],
+    project_dir: Optional[Path],
+) -> str:
+    migrated = migrate_page_to_blocks(page)
+    tokens = resolve_design_tokens(book)
+    theme = tokens["theme"]
+    primary = theme["primary_color"]
+    secondary = theme["secondary_color"]
+    surface = theme.get("surface_color", "#F0FDF4")
+    pref_layout = (
+        (migrated.metadata or {}).get("preferred_layout")
+        or tokens.get("preferred_layout", "auto")
+    )
+    layout_alias = {
+        "top_visual": "hero_top",
+        "image_left": "split_2col",
+        "image_right": "split_2col",
+        "single_column": "text_focus",
+    }
+    resolved_layout = layout_alias.get(str(pref_layout).lower(), str(pref_layout).lower())
+
+    pub = (book.config.publisher or "").strip()
+    if not pub or pub.lower() == "none":
+        pub = (book.config.author or "").strip()
+    if not pub or pub.lower() == "none":
+        pub = "MI WAY Studio"
+
+    tpl = migrated.template_id or "lesson"
+
+    border_html = ""
+
+    logo_cfg = getattr(book.config, "logo", None)
+    logo_enabled = bool(getattr(logo_cfg, "enabled", True))
+    logo_pos = resolve_logo_position(book)
+    logo_uri = _load_academy_logo_data_uri(book, project_dir) if logo_enabled else ""
+    cover_logo_html = (
+        f'<div class="academy-logo pos-{_esc(logo_pos)}"><img src="{logo_uri}" alt="Academy Logo" /></div>'
+        if (logo_enabled and getattr(logo_cfg, "show_on_cover", True) and logo_uri)
+        else ""
+    )
+    interior_logo_html = (
+        f'<div class="academy-logo pos-{_esc(logo_pos)}"><img src="{logo_uri}" alt="Academy Logo" /></div>'
+        if (logo_enabled and getattr(logo_cfg, "show_on_interior", True) and logo_uri)
+        else ""
+    )
+
+    if tpl == "cover" or migrated.page_type == PageType.COVER:
+        for b in migrated.blocks:
+            if b.block_type == BlockType.IMAGE_SLOT:
+                b.data = {**(b.data or {}), "is_cover": True}
+            elif b.block_type == BlockType.HEADING and not b.title:
+                b.title = f"{book.config.grade}  •  {book.config.subject}"
+        rendered_blocks = [
+            _render_block_html(b, book, all_pages, project_dir, primary, secondary, surface, allow_image=(tpl == "cover"))
+            for b in migrated.blocks
+        ]
+        logo_data_uri = _load_academy_logo_data_uri(book, project_dir)
+        center_logo_html = (
+            f'<div style="display:flex;justify-content:center;margin-bottom:4mm;">'
+            f'<img src="{logo_data_uri}" alt="MI WAY Logo" style="height:20mm;width:auto;object-fit:contain;" />'
+            f'</div>'
+            if logo_data_uri else ""
+        )
+        # Render only the cover illustration block at a compact centered size
+        cover_img_html = "".join(
+            _render_block_html(b, book, all_pages, project_dir, primary, secondary, surface, allow_image=(tpl == "cover"))
+            for b in migrated.blocks
+            if b.block_type == BlockType.IMAGE_SLOT and (b.asset_path or b.svg_markup)
+        )
+        sub_txt = _esc((book.config.subtitle or "").strip())
+        subtitle_html = (
+            f'<div style="font-size:15pt;font-weight:700;color:#1E293B;text-align:center;margin-top:2mm;">{sub_txt}</div>'
+            if sub_txt else ""
+        )
+        meta_line = f"{_esc(book.config.subject)} &nbsp;•&nbsp; {_esc(book.config.grade)} &nbsp;•&nbsp; {_esc(book.config.language)}"
+        cards_html = (
+            '<div style="display:flex;justify-content:center;gap:6mm;margin-top:5mm;">'
+            f'<div style="background:#FFFFFF;border-radius:14px;padding:3.5mm 7mm;text-align:center;box-shadow:0 3px 10px rgba(15,23,42,0.10);min-width:46mm;">'
+            f'<div style="font-size:14pt;font-weight:800;color:{primary};">Concept</div>'
+            f'<div style="font-size:9pt;font-weight:700;color:#334155;">LESSONS</div>'
+            f'<div style="font-size:8pt;color:#64748B;">guided learning</div></div>'
+            f'<div style="background:#FFFFFF;border-radius:14px;padding:3.5mm 7mm;text-align:center;box-shadow:0 3px 10px rgba(15,23,42,0.10);min-width:46mm;">'
+            f'<div style="font-size:14pt;font-weight:800;color:{secondary};">Practice</div>'
+            f'<div style="font-size:9pt;font-weight:700;color:#334155;">ACTIVITIES</div>'
+            f'<div style="font-size:8pt;color:#64748B;">exercises &amp; check</div></div>'
+            '</div>'
+        )
+        student_lines_html = (
+            '<div style="width:78%;margin:6mm auto 0 auto;display:flex;flex-direction:column;gap:4mm;font-size:11pt;font-weight:700;color:#1E293B;">'
+            '<div style="display:flex;align-items:baseline;gap:3mm;"><span>My name</span><span style="flex:1;border-bottom:1.5px solid #1E293B;"></span></div>'
+            '<div style="display:flex;align-items:baseline;gap:3mm;"><span>My class</span><span style="flex:1;border-bottom:1.5px solid #1E293B;"></span></div>'
+            '</div>'
+        )
+        return f"""
+        <section class="book-page is-cover">
+          {border_html}
+          <div class="book-page-inner" style="justify-content:center;align-items:center;text-align:center;gap:3mm;">
+            {center_logo_html}
+            <div style="font-size:11pt;font-weight:700;color:{secondary};letter-spacing:0.03em;">{meta_line}</div>
+            <h1 style="font-size:32pt;font-weight:800;color:{primary};line-height:1.15;margin:2mm 0 0 0;text-align:center;">{_esc(book.config.title)}</h1>
+            {subtitle_html}
+            <div class="cover-img-box" style="display:flex;justify-content:center;align-items:center;margin:4mm auto 0 auto;">{cover_img_html}</div>
+            {cards_html}
+            {student_lines_html}
+          </div>
+        </section>
+        """
+
+    chapter_label = _esc((migrated.chapter or ("Back Matter" if tpl == "back_cover" else "Lesson")).upper())
+    page_heading = _esc((migrated.content_data or {}).get("heading") or migrated.title)
+    pg_num_raw = migrated.display_page_number
+    if pg_num_raw is None:
+        pg_num_raw = "" if migrated.page_type in (PageType.COVER, PageType.TABLE_OF_CONTENTS) else str(migrated.page_number)
+    pg_num = _esc(pg_num_raw)
+    badge_html = f'<span class="page-badge">{pg_num}</span>' if pg_num else ""
+
+    subj_low = (book.config.subject or "").strip().lower()
+    if any(k in subj_low for k in ("math", "abacus")):
+        _skills = ["Count", "Model", "Solve", "Check"]
+        _skill_colors = ["#2563EB", "#0D9488", "#EA580C", "#7C3AED"]
+    elif any(k in subj_low for k in ("science", "evs", "bio", "phys", "chem")):
+        _skills = ["Observe", "Explore", "Test", "Explain"]
+        _skill_colors = ["#16A34A", "#0284C7", "#D97706", "#7C3AED"]
+    elif any(k in subj_low for k in ("aptitude", "reason", "logic")):
+        _skills = ["Notice", "Think", "Match", "Solve"]
+        _skill_colors = ["#7C3AED", "#E11D48", "#0D9488", "#2563EB"]
+    elif any(k in subj_low for k in ("history", "geo", "social")):
+        _skills = ["Read", "Map", "Connect", "Reflect"]
+        _skill_colors = ["#D97706", "#0D9488", "#2563EB", "#E11D48"]
+    elif any(k in subj_low for k in ("english", "tamil", "lang", "hindi")):
+        _skills = ["Listen", "Read", "Speak", "Write"]
+        _skill_colors = ["#E11D48", "#2563EB", "#D97706", "#16A34A"]
+    else:
+        _skills = ["Learn", "Try", "Think", "Check"]
+        _skill_colors = ["#2563EB", "#0D9488", "#EA580C", "#7C3AED"]
+
+    _active_idx = (migrated.page_number or 0) % len(_skills)
+    _pills_html = "".join(
+        f'<span style="display:inline-flex;align-items:center;justify-content:center;padding:0.8mm 2.2mm;'
+        f'border-radius:999px;font-size:7.5pt;font-weight:700;'
+        f'border:1.2px solid {_skill_colors[i]};'
+        f'background:{_skill_colors[i] if i == _active_idx else "#FFFFFF"};'
+        f'color:{"#FFFFFF" if i == _active_idx else _skill_colors[i]};">{sk}</span>'
+        for i, sk in enumerate(_skills)
+    )
+    _is_lesson_hdr = tpl not in ("cover", "toc", "back_cover")
+    _chap_pill = (
+        f'<div style="color:{secondary};font-size:8.5pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:0.6mm;">{chapter_label}</div>'
+        if (_is_lesson_hdr and chapter_label and chapter_label != "NONE") else ""
+    )
+    _name_date_row = ""
+    _hdr_badge_txt = " • ".join(p for p in [book.config.subject, book.config.grade] if p and p.strip())
+    _right_strip = (
+        f'<div style="display:inline-flex;align-items:center;padding:1mm 3mm;border-radius:10px;'
+        f'background:{primary}12;border:1px solid {primary}35;color:{primary};'
+        f'font-size:8pt;font-weight:700;flex-shrink:0;margin-top:0.5mm;">{_esc(_hdr_badge_txt)}</div>'
+        if (_is_lesson_hdr and _hdr_badge_txt) else ""
+    )
+    header_html = f"""
+    <header class="page-header" style="display:flex;flex-direction:column;gap:0.5mm;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;width:100%;">
+        <div style="min-width:0;flex:1;">
+          {_chap_pill}
+          <h2 class="page-title" style="margin:0;">{page_heading}</h2>
+        </div>
+        {_right_strip}
+      </div>
+      {_name_date_row}
+    </header>
+    """
+    _tip_pool = [
+        f"Read '{migrated.title}' aloud once before starting.",
+        f"Take your time and check each answer in '{migrated.title}'.",
+        f"Circle tricky words in '{migrated.title}' and talk about them.",
+        f"Share one thing you learned from '{migrated.title}' with a friend.",
+        f"Look closely at the pictures while doing '{migrated.title}'.",
+        f"Say your answer softly before writing it on this page.",
+        f"Try the first one together, then do the rest on your own.",
+        f"Give yourself a star when you finish '{migrated.title}'!",
+    ]
+    cd = migrated.content_data or {}
+    footer_note_raw = str(getattr(migrated, "teacher_tip", "") or cd.get("teacher_tip") or "").strip()
+    if not footer_note_raw and tpl not in ("cover", "toc", "back_cover"):
+        seed_idx = (migrated.page_number + sum(ord(c) for c in (book.config.title or ""))) % len(_tip_pool)
+        footer_note_raw = _tip_pool[seed_idx]
+    footer_note_short = (footer_note_raw[:95] + "…") if len(footer_note_raw) > 95 else footer_note_raw
+    footer_note_html = (
+        f'<div style="font-family:\'Comic Sans MS\',cursive,sans-serif;font-size:9pt;font-weight:700;color:#0F172A;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:78%;">{_esc(footer_note_short)}</div>'
+        if footer_note_short else ""
+    )
+    footer_html = f"""
+    <footer class="page-footer">
+      <div style="display:flex;flex-direction:column;gap:0.5mm;min-width:0;flex:1;">
+        <span style="font-size:7.8pt;color:#64748B;">{_esc(book.config.title)}{f" • {_esc(migrated.chapter)}" if (migrated.chapter and str(migrated.chapter).strip().lower() != "none") else ""}</span>
+        {footer_note_html}
+      </div>
+      {badge_html}
+    </footer>
+    """
+
+    header_blocks = [b for b in migrated.blocks if b.slot == "header"]
+    aside_blocks = [b for b in migrated.blocks if b.slot == "aside"]
+    main_blocks = [b for b in migrated.blocks if b.slot not in ("header", "aside", "footer")]
+    footer_blocks = [b for b in migrated.blocks if b.slot == "footer"]
+
+    def _join(blks: List[ContentBlock]) -> str:
+        return "".join(
+            _render_block_html(b, book, all_pages, project_dir, primary, secondary, surface, allow_image=(tpl == "cover"))
+            for b in blks
+        )
+
+    body_sections: List[str] = []
+    if header_blocks:
+        body_sections.append(f'<div class="slot-col">{_join(header_blocks)}</div>')
+
+    aside_html = _join(aside_blocks)
+    main_html = _join(main_blocks)
+
+    if resolved_layout not in ("hero_top", "split_2col", "text_focus", "activity_grid"):
+        if migrated.page_type in (
+            PageType.MCQ, PageType.QUIZ, PageType.ASSESSMENT, PageType.MATCHING,
+            PageType.FILL_BLANKS, PageType.TRUE_FALSE, PageType.WORD_SEARCH, PageType.PUZZLE,
+        ):
+            resolved_layout = "activity_grid"
+        elif migrated.page_type in (PageType.COLORING, PageType.DRAWING, PageType.SCIENTIFIC_DIAGRAM, PageType.PROCESS_DIAGRAM):
+            resolved_layout = "hero_top"
+        elif aside_html.strip() and migrated.page_number % 2 == 1:
+            resolved_layout = "split_2col"
+        elif aside_html.strip():
+            resolved_layout = "hero_top"
+        else:
+            resolved_layout = "text_focus"
+
+    # Fall back gracefully if split_2col / hero_top was picked but no aside image exists
+    if resolved_layout in ("split_2col", "hero_top") and not aside_html.strip():
+        resolved_layout = "text_focus"
+
+    if resolved_layout == "split_2col":
+        # Split multi-paragraph/multi-block content across CSS Grid:
+        # Row 1: 2 columns (Illustration + opening paragraphs)
+        # Row 2: full-width merged span (slot-full) for remaining paragraphs / lists
+        row1_blocks: List[ContentBlock] = []
+        row2_blocks: List[ContentBlock] = []
+        if main_blocks:
+            first_blk = main_blocks[0]
+            if first_blk.block_type == BlockType.PARAGRAPH:
+                paras = [p.strip() for p in (first_blk.text or "").split("\n\n") if p.strip()]
+                if len(paras) >= 3:
+                    split_at = min(2, max(1, len(paras) // 2))
+                    row1_blocks.append(first_blk.model_copy(update={"text": "\n\n".join(paras[:split_at])}))
+                    row2_blocks.append(first_blk.model_copy(update={"block_id": f"{first_blk.block_id}_r2", "text": "\n\n".join(paras[split_at:])}))
+                    row2_blocks.extend(main_blocks[1:])
+                elif len(main_blocks) >= 2:
+                    row1_blocks.append(first_blk)
+                    row2_blocks.extend(main_blocks[1:])
+                else:
+                    row1_blocks.extend(main_blocks)
+            elif len(main_blocks) >= 2:
+                row1_blocks.append(first_blk)
+                row2_blocks.extend(main_blocks[1:])
+            else:
+                row1_blocks.extend(main_blocks)
+
+        row1_main_html = _join(row1_blocks)
+        row2_main_html = _join(row2_blocks)
+        img_right = (pref_layout == "image_right") or (pref_layout != "image_left" and migrated.page_number % 4 == 3)
+        if img_right:
+            body_sections.append(f'<div class="slot-col">{row1_main_html}</div>')
+            body_sections.append(f'<div class="slot-col">{aside_html}</div>')
+        else:
+            body_sections.append(f'<div class="slot-col">{aside_html}</div>')
+            body_sections.append(f'<div class="slot-col">{row1_main_html}</div>')
+        if row2_main_html.strip():
+            body_sections.append(f'<div class="slot-col slot-full">{row2_main_html}</div>')
+        if header_blocks:
+            body_sections[0] = f'<div class="slot-col slot-full">{_join(header_blocks)}</div>'
+    elif resolved_layout == "hero_top":
+        if aside_html.strip():
+            body_sections.append(f'<div class="slot-hero">{aside_html}</div>')
+        if main_html.strip():
+            body_sections.append(f'<div class="slot-col">{main_html}</div>')
+    elif resolved_layout == "activity_grid":
+        if main_html.strip():
+            body_sections.append(f'<div class="slot-col">{main_html}</div>')
+        if aside_html.strip():
+            body_sections.append(f'<div class="slot-hero">{aside_html}</div>')
+    else:
+        if aside_html.strip():
+            body_sections.append(f'<div class="slot-col">{aside_html}</div>')
+        if main_html.strip():
+            body_sections.append(f'<div class="slot-col">{main_html}</div>')
+
+    if footer_blocks:
+        footer_cls = "slot-col slot-full" if resolved_layout == "split_2col" else "slot-col"
+        body_sections.append(f'<div class="{footer_cls}">{_join(footer_blocks)}</div>')
+
+    if tpl == "back_cover" or migrated.page_type == PageType.BACK_COVER:
+        body_sections.append(
+            '<div style="margin-top:auto;display:flex;justify-content:flex-end">'
+            '<div style="border:1px solid #94A3B8;border-radius:6px;padding:3mm 6mm;text-align:center;font-family:Courier New,monospace;font-size:9pt;color:#475569">'
+            'ISBN / BARCODE<br/>||||||||||||||||||||</div></div>'
+        )
+
+    meta = migrated.metadata or {}
+    style_overrides: List[str] = []
+    if meta.get("font_size_override_pt") is not None:
+        style_overrides.append(f"--body-pt:{float(meta['font_size_override_pt'])}pt")
+    if meta.get("section_gap_override_mm") is not None:
+        style_overrides.append(f"--sec-gap:{float(meta['section_gap_override_mm'])}mm")
+    if meta.get("line_height_override") is not None:
+        style_overrides.append(f"--line-h:{float(meta['line_height_override'])}")
+    if meta.get("body_justify"):
+        style_overrides.append(f"--body-justify:{_esc(meta['body_justify'])}")
+    style_attr = f' style="{"; ".join(style_overrides)}"' if style_overrides else ""
+
+    is_story = tpl == "story" or migrated.page_type == PageType.STORY
+    prev_page = next((p for p in all_pages if p.page_number == migrated.page_number - 1), None)
+    cur_story_key = (getattr(migrated, "story_id", None) or (migrated.chapter or "")).strip().lower()
+    prev_story_key = (getattr(prev_page, "story_id", None) or (prev_page.chapter or "")).strip().lower() if prev_page else ""
+    same_story_as_prev = bool(
+        cur_story_key
+        and prev_story_key == cur_story_key
+        and cur_story_key not in ("", "cover", "front matter", "back cover", "lesson")
+    )
+    is_continuation = is_story and (bool((migrated.metadata or {}).get("split_from")) or same_story_as_prev)
+    is_toc_cls = " is-toc" if (tpl == "toc" or migrated.page_type == PageType.TABLE_OF_CONTENTS) else ""
+    is_bc_cls = " is-back-cover" if (tpl == "back_cover" or migrated.page_type == PageType.BACK_COVER) else ""
+    extra_cls = (" is-story" if is_story else "") + (" is-continuation" if is_continuation else "") + is_toc_cls + is_bc_cls
+
+    kit_seed = f"{book.book_id or ''}:{book.config.title or ''}".encode("utf-8")
+    card_kit_id = sum(kit_seed) % 4
+    layout_cls = f"layout-{resolved_layout.replace('_', '-')}"
+    custom_html_raw = str((page.content_data or {}).get("custom_html") or "").strip()
+    if custom_html_raw and tpl not in ("cover", "toc", "back_cover"):
+        safe_custom_html = re.sub(r"<script\b[^>]*>.*?</script>", "", custom_html_raw, flags=re.IGNORECASE | re.DOTALL)
+        safe_custom_html = re.sub(r"\b(?:font-size|font-family|line-height)\s*:[^;\"']+;?", "", safe_custom_html, flags=re.IGNORECASE)
+        emoji_px = int(getattr(book.config, "emoji_size", 24) or 24)
+        safe_custom_html = _replace_emojis_with_fluent_3d(safe_custom_html, emoji_size_px=emoji_px)
+        # Always give AI-designed custom_html the full 100% page width (never squish into split_2col)
+        layout_cls = "layout-text-focus"
+        body_html_content = (
+            f'<div class="ai-custom-page">'
+            f'<div style="width:100%;">{safe_custom_html}</div>'
+            f'</div>'
+        )
+    else:
+        body_html_content = "".join(body_sections)
+
+    return f"""
+    <section class="book-page card-kit-{card_kit_id}{extra_cls}" data-layout="{_esc(resolved_layout)}"{style_attr}>
+      <div class="crop-marks">
+        <span class="cm cm-tl"></span><span class="cm cm-tr"></span>
+        <span class="cm cm-bl"></span><span class="cm cm-br"></span>
+      </div>
+      {border_html}
+      {interior_logo_html}
+      <div class="book-page-inner">
+        {header_html}
+        <main class="page-body {layout_cls}">
+          {body_html_content}
+        </main>
+        {footer_html}
+      </div>
+    </section>
+    """
+
+
+def _build_google_fonts_links(book: BookProject) -> str:
+    from urllib.parse import quote_plus
+
+    system_fonts = {"comic sans ms", "trebuchet ms", "georgia", "arial", "times new roman"}
+    fams = []
+    for f in (getattr(book.config, "heading_font", None), getattr(book.config, "body_font", None)):
+        if f and f.strip().lower() not in system_fonts and f.strip() not in fams:
+            fams.append(f.strip())
+    if not fams:
+        return ""
+    return "\n  ".join(
+        f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={quote_plus(f)}:wght@400;500;600;700;800&display=swap" />'
+        for f in fams
+    )
+
+
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001F300-\U0001FAFF"
+    "\u2600-\u27BF"
+    "]+",
+)
+
+
+def _get_cached_emoji_src(hex_cp: str) -> str:
+    """Return a local data:image/svg+xml URI for the emoji, caching from Twemoji CDN on first use."""
+    cache_dir = Path("storage/assets/emojis")
+    svg_path = cache_dir / f"{hex_cp}.svg"
+    if svg_path.exists():
+        b64 = base64.b64encode(svg_path.read_bytes()).decode("ascii")
+        return f"data:image/svg+xml;base64,{b64}"
+    url = f"https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/{hex_cp}.svg"
+    try:
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=3) as resp:
+            data = resp.read()
+        if data and b"<svg" in data:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            svg_path.write_bytes(data)
+            b64 = base64.b64encode(data).decode("ascii")
+            return f"data:image/svg+xml;base64,{b64}"
+    except Exception:
+        pass
+    return url
+
+
+def _replace_emojis_with_fluent_3d(html: str, emoji_size_px: int = 24) -> str:
+    """Replace Unicode emojis in HTML with cached local Twemoji SVGs (with safe text fallback)."""
+    sz = max(12, min(48, int(emoji_size_px or 24)))
+    def _sub(match: re.Match) -> str:
+        seq = match.group(0)
+        out = []
+        for ch in seq:
+            cp = ord(ch)
+            # Skip variation selectors / skin-tone modifiers as standalone images
+            if cp in (0xFE0F, 0xFE0E, 0x200D) or (0x1F3FB <= cp <= 0x1F3FF):
+                continue
+            hex_cp = f"{cp:x}"
+            src = _get_cached_emoji_src(hex_cp)
+            out.append(
+                f'<img class="fluent-emoji" src="{src}" alt="{ch}" '
+                f'onerror="this.replaceWith(document.createTextNode(this.alt))" />'
+            )
+        return "".join(out)
+
+    return _EMOJI_RE.sub(_sub, html)
+
+
+_AUTO_FIT_SCRIPT = """<script>
+window.addEventListener("load", function () {
+  document.querySelectorAll(".book-page").forEach(function (page) {
+    var body = page.querySelector(".page-body");
+    if (!body) return;
+    var target = page.querySelector(".ai-custom-page") || body;
+    var z = 1.0;
+    while (body.scrollHeight > body.clientHeight + 2 && z > 0.85) {
+      z = Math.round((z - 0.04) * 100) / 100;
+      target.style.zoom = String(z);
+    }
+  });
+});
+</script>"""
+
+
+def render_page_html(
+    book: BookProject,
+    page: PageData,
+    all_pages: Optional[List[PageData]] = None,
+    project_dir: Optional[Path] = None,
+    bleed_mm: float = 0.0,
+    crop_marks: bool = False,
+) -> str:
+    css = _base_css(book, bleed_mm=bleed_mm, crop_marks=crop_marks)
+    inner = _render_single_page_inner(book, page, all_pages or [page], project_dir)
+    lang_code = _html_lang_code(book.config.language)
+    gf_links = _build_google_fonts_links(book)
+    return f"""<!DOCTYPE html>
+<html lang="{lang_code}">
+<head>
+  <meta charset="utf-8" />
+  <title>{_esc(page.title)}</title>
+  {gf_links}
+  <style>{css}</style>
+</head>
+<body>
+  {inner}
+  {_AUTO_FIT_SCRIPT}
+</body>
+</html>"""
+
+
+def render_full_book_html(
+    book: BookProject,
+    pages: List[PageData],
+    project_dir: Optional[Path] = None,
+    bleed_mm: float = 0.0,
+    crop_marks: bool = False,
+) -> str:
+    css = _base_css(book, bleed_mm=bleed_mm, crop_marks=crop_marks)
+    sections = "\n".join(
+        _render_single_page_inner(book, p, pages, project_dir)
+        for p in pages
+        if p.page_type != PageType.ANSWER_KEY
+        and "answer key" not in (p.title or "").lower()
+        and "answer key" not in (p.chapter or "").lower()
+    )
+    lang_code = _html_lang_code(book.config.language)
+    gf_links = _build_google_fonts_links(book)
+    return f"""<!DOCTYPE html>
+<html lang="{lang_code}">
+<head>
+  <meta charset="utf-8" />
+  <title>{_esc(book.config.title)}</title>
+  {gf_links}
+  <style>{css}</style>
+</head>
+<body>
+  {sections}
+  {_AUTO_FIT_SCRIPT}
+</body>
+</html>"""

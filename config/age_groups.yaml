@@ -1,0 +1,86 @@
+# Age-group typography, pacing, and layout presets
+presets:
+  "2-4":
+    label: "Ages 2-4 (Toddler / Pre-K)"
+    body_pt: 22
+    line_height: 1.65
+    words_per_page_min: 10
+    words_per_page_max: 30
+    illustrations_per_page: 1
+    image_share_min: 0.60
+    image_share_max: 0.75
+    allowed_templates:
+      - chapter_opener
+      - image_top_text_bottom
+      - full_bleed_image_with_text_panel
+      - story_end
+  "3-5":
+    label: "Ages 3-5 (Nursery / LKG)"
+    body_pt: 24
+    line_height: 1.42
+    max_lines: 4
+    illustrations_per_page: 1
+    image_share_min: 0.70
+    image_share_max: 0.90
+    allowed_templates:
+      - story_opening
+      - story_page_full_bleed
+      - story_ending
+  "6-8":
+    label: "Ages 6-8 (Early Reader)"
+    body_pt: 19
+    line_height: 1.6
+    words_per_page_min: 25
+    words_per_page_max: 60
+    illustrations_per_page: 1
+    image_share_min: 0.55
+    image_share_max: 0.65
+    allowed_templates:
+      - chapter_opener
+      - image_top_text_bottom
+      - text_top_image_bottom
+      - full_bleed_image_with_text_panel
+      - spread
+      - story_end
+  "9-12":
+    label: "Ages 9-12 (Middle Grade)"
+    body_pt: 14
+    line_height: 1.5
+    words_per_page_min: 60
+    words_per_page_max: 140
+    illustrations_per_page: 1
+    image_share_min: 0.35
+    image_share_max: 0.50
+    allowed_templates:
+      - chapter_opener
+      - image_top_text_bottom
+      - text_top_image_bottom
+      - story_end
+      - text_only
+  "teen":
+    label: "Teen (13-17)"
+    body_pt: 12
+    line_height: 1.5
+    words_per_page_min: 120
+    words_per_page_max: 250
+    illustrations_per_page: 0
+    image_share_min: 0.0
+    image_share_max: 0.35
+    allowed_templates:
+      - chapter_opener
+      - text_only
+      - text_top_image_bottom
+      - story_end
+  "adult":
+    label: "Adult"
+    body_pt: 11
+    line_height: 1.45
+    words_per_page_min: 180
+    words_per_page_max: 350
+    illustrations_per_page: 0
+    image_share_min: 0.0
+    image_share_max: 0.25
+    allowed_templates:
+      - chapter_opener
+      - text_only
+      - story_end

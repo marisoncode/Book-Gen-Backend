@@ -1,0 +1,14 @@
+{
+  "id": "golden_06_hindi_water",
+  "config": {
+    "title": "जल चक्र और संरक्षण",
+    "subject": "Environmental Science",
+    "grade": "Grade 4",
+    "age_group": "9-10 years",
+    "language": "Hindi",
+    "page_count": 4,
+    "theme_id": "ocean_explorer",
+    "ai_provider": "local"
+  },
+  "script_text": "सूर्य की गर्मी से पानी भाप बनकर ऊपर उठता है। बादल बनकर बारिश के रूप में धरती पर वापस आता है। हमें पानी बचाना चाहिए।"
+}

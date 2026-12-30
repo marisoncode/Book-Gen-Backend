@@ -1,0 +1,14 @@
+{
+  "id": "golden_01_grade1_animals",
+  "config": {
+    "title": "Friendly Farm Animals",
+    "subject": "Science",
+    "grade": "Grade 1",
+    "age_group": "6-7 years",
+    "language": "English",
+    "page_count": 4,
+    "theme_id": "nature_workbook",
+    "ai_provider": "local"
+  },
+  "script_text": "Cows give us milk. Hens lay eggs. Sheep give us soft wool. Farm animals need clean water, fresh food, and a safe barn."
+}

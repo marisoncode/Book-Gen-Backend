@@ -1,0 +1,43 @@
+# Fixed configurable page sizes and print margins
+default: "8.5x8.5"
+sizes:
+  "8.5x8.5":
+    label: "8.5 x 8.5 in (Square Picture Book)"
+    width_in: 8.5
+    height_in: 8.5
+    margins_in:
+      inner: 0.8
+      outer: 0.6
+      top: 0.7
+      bottom: 0.7
+    bleed_in: 0.125
+  "A4":
+    label: "A4 (8.27 x 11.69 in)"
+    width_in: 8.27
+    height_in: 11.69
+    margins_in:
+      inner: 0.8
+      outer: 0.6
+      top: 0.7
+      bottom: 0.7
+    bleed_in: 0.125
+  "A5":
+    label: "A5 (5.83 x 8.27 in)"
+    width_in: 5.83
+    height_in: 8.27
+    margins_in:
+      inner: 0.65
+      outer: 0.5
+      top: 0.6
+      bottom: 0.6
+    bleed_in: 0.125
+  "8x10":
+    label: "8 x 10 in (Portrait)"
+    width_in: 8.0
+    height_in: 10.0
+    margins_in:
+      inner: 0.8
+      outer: 0.6
+      top: 0.7
+      bottom: 0.7
+    bleed_in: 0.125

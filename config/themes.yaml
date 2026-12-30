@@ -1,0 +1,32 @@
+# Unified book themes and typography tokens
+typography:
+  heading_font: "Fredoka"
+  body_font: "Nunito"
+  sizes_pt:
+    book_title: 40
+    story_title: 30
+    body_default: 19
+    caption: 12
+
+themes:
+  "Playful Kids":
+    primary_color: "#1F3A5F"
+    secondary_color: "#FF8A65"
+    accent_color: "#FFD54F"
+    surface_color: "#FFF8E1"
+    border_style: "soft_pill"
+    border_enabled: true
+  "Classic Storybook":
+    primary_color: "#1B4332"
+    secondary_color: "#D4A373"
+    accent_color: "#FEFAE0"
+    surface_color: "#FAF8F5"
+    border_style: "classic_double"
+    border_enabled: true
+  "Minimal":
+    primary_color: "#0F172A"
+    secondary_color: "#64748B"
+    accent_color: "#E2E8F0"
+    surface_color: "#FFFFFF"
+    border_style: "none"
+    border_enabled: false

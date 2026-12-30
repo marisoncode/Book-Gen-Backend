@@ -1,0 +1,14 @@
+{
+  "id": "golden_04_grade5_solar_system",
+  "config": {
+    "title": "Exploring Our Solar System",
+    "subject": "Astronomy",
+    "grade": "Grade 5",
+    "age_group": "10-11 years",
+    "language": "English",
+    "page_count": 8,
+    "theme_id": "royal_storybook",
+    "ai_provider": "local"
+  },
+  "script_text": "Eight planets orbit the Sun. Mercury is closest to the Sun, while Neptune is farthest. Earth has one moon and liquid water that supports life."
+}

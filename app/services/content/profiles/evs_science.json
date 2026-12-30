@@ -1,0 +1,19 @@
+{
+  "id": "evs_science",
+  "display_name": "EVS & Primary Science",
+  "match_keywords": ["evs", "science", "plants", "animals", "water", "air", "weather", "environment", "human body", "habitat", "solar system", "experiment", "observe"],
+  "default_languages": ["en"],
+  "page_rhythm": ["hook", "model", "guided_activity", "cross_subject_link", "independent_task", "teacher_tip"],
+  "text_budget_per_grade": {
+    "1": {"max_words_page": 130, "max_words_sentence": 12, "max_sentences_para": 2},
+    "2": {"max_words_page": 160, "max_words_sentence": 14, "max_sentences_para": 3},
+    "3": {"max_words_page": 200, "max_words_sentence": 16, "max_sentences_para": 3},
+    "4": {"max_words_page": 230, "max_words_sentence": 18, "max_sentences_para": 4},
+    "5": {"max_words_page": 260, "max_words_sentence": 20, "max_sentences_para": 4}
+  },
+  "allowed_response_types": ["box", "draw_area", "ruled_lines", "circle", "tick", "say_aloud"],
+  "allow_notebook_prompts": false,
+  "assessment_style": "mixed_practice",
+  "script_rules": {"preserve_indic": true, "flag_garbled": true},
+  "prompt_fragment": "Write curiosity-driven EVS/science pages: one observation or concept per page, short real-life activity (max 4 steps), one small real-life link, and a 1-2 sentence teacher tip."
+}

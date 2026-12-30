@@ -1,0 +1,14 @@
+{
+  "id": "golden_05_tamil_nature",
+  "config": {
+    "title": "இயற்கை மற்றும் தாவரங்கள்",
+    "subject": "Science",
+    "grade": "Grade 3",
+    "age_group": "8-9 years",
+    "language": "Tamil",
+    "page_count": 4,
+    "theme_id": "nature_workbook",
+    "ai_provider": "local"
+  },
+  "script_text": "தாவரங்கள் வளர சூரிய ஒளி, நீர் மற்றும் மண் தேவை. மரங்கள் நமக்கு தூய காற்றையும் நிழலையும் தருகின்றன."
+}

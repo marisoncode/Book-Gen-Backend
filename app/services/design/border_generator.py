@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from app.schemas.book import BookProject
+
+
+def build_border_inner_svg(
+    book: BookProject,
+    width_mm: float = 210.0,
+    height_mm: float = 297.0,
+) -> tuple[str, float, float]:
+    """
+    Returns (inner_svg_elements, viewBox_w_px, viewBox_h_px) for a rich,
+    ornamental vector border unique to this book project.
+    """
+    border_style = (getattr(book.config, "border_style", None) or "rounded_double").lower()
+    if border_style == "none":
+        return "", round(width_mm * 3.7795275591, 2), round(height_mm * 3.7795275591, 2)
+
+    primary = book.config.primary_color or "#1B7F5C"
+    secondary = book.config.secondary_color or "#F59E0B"
+
+    mm_to_px = 3.7795275591
+    w = round(width_mm * mm_to_px, 2)
+    h = round(height_mm * mm_to_px, 2)
+    m = round(8.5 * mm_to_px, 2)
+    inner_m = round(11.5 * mm_to_px, 2)
+
+    els = []
+
+    if border_style == "botanical_corners":
+        # Botanical Corner Flourish: delicate leaf/vine Bezier motifs in all 4 corners
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="10" fill="none" stroke="{primary}" stroke-width="0.9" opacity="0.32"/>')
+        els.append(f'<rect x="{inner_m}" y="{inner_m}" width="{w - 2*inner_m}" height="{h - 2*inner_m}" rx="7" fill="none" stroke="{secondary}" stroke-width="0.6" opacity="0.25"/>')
+        # Reusable corner botanical group (top-left, then mirrored to other 3 corners)
+        corner_svg = (
+            f'<path d="M 0 38 C 0 14, 14 0, 38 0" fill="none" stroke="{primary}" stroke-width="1.6" stroke-linecap="round" opacity="0.65"/>'
+            f'<path d="M 6 24 C 14 22, 20 14, 24 6" fill="none" stroke="{secondary}" stroke-width="1.1" stroke-linecap="round" opacity="0.7"/>'
+            f'<path d="M 10 10 C 18 6, 24 12, 16 18 C 10 22, 6 16, 10 10 Z" fill="{secondary}" opacity="0.45"/>'
+            f'<path d="M 26 4 C 32 2, 35 6, 30 10 C 26 12, 23 8, 26 4 Z" fill="{primary}" opacity="0.45"/>'
+            f'<path d="M 4 26 C 2 32, 6 35, 10 30 C 12 26, 8 23, 4 26 Z" fill="{primary}" opacity="0.45"/>'
+            f'<circle cx="6" cy="6" r="2.2" fill="{primary}" opacity="0.75"/>'
+        )
+        for tx, ty, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
+            els.append(f'<g transform="translate({tx},{ty}) scale({sx},{sy})">{corner_svg}</g>')
+
+    elif border_style == "modern_editorial":
+        # Modern Editorial: stepped architectural corners + subtle gradient accent bars
+        els.append(
+            f'<defs><linearGradient id="edGrad" x1="0%" y1="0%" x2="100%" y2="0%">'
+            f'<stop offset="0%" stop-color="{primary}" stop-opacity="0.1"/>'
+            f'<stop offset="50%" stop-color="{secondary}" stop-opacity="0.65"/>'
+            f'<stop offset="100%" stop-color="{primary}" stop-opacity="0.1"/>'
+            f'</linearGradient></defs>'
+        )
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" fill="none" stroke="{primary}" stroke-width="1.4" opacity="0.65"/>')
+        els.append(f'<rect x="{m + 48}" y="{m - 1}" width="{w - 2*m - 96}" height="2.2" rx="1" fill="url(#edGrad)"/>')
+        els.append(f'<rect x="{m + 48}" y="{h - m - 1.2}" width="{w - 2*m - 96}" height="2.2" rx="1" fill="url(#edGrad)"/>')
+        step_svg = (
+            f'<path d="M 0 28 L 0 8 L 8 8 L 8 0 L 28 0" fill="none" stroke="{primary}" stroke-width="1.8" stroke-linecap="square" opacity="0.65"/>'
+            f'<rect x="3" y="3" width="4" height="4" fill="{secondary}" opacity="0.75"/>'
+        )
+        for tx, ty, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
+            els.append(f'<g transform="translate({tx},{ty}) scale({sx},{sy})">{step_svg}</g>')
+
+    elif border_style in ("storybook_ornate", "storybook_corner", "rounded_double"):
+        # Storybook Ornate: scrolled corner medallions + soft inner dashed accent
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="16" fill="none" stroke="{primary}" stroke-width="1.8" opacity="0.75"/>')
+        els.append(f'<rect x="{inner_m}" y="{inner_m}" width="{w - 2*inner_m}" height="{h - 2*inner_m}" rx="12" fill="none" stroke="{secondary}" stroke-width="1.1" stroke-dasharray="4,5" opacity="0.75"/>')
+        scroll_svg = (
+            f'<path d="M 2 30 Q 2 2 30 2" fill="none" stroke="{primary}" stroke-width="1.8" stroke-linecap="round" opacity="0.6"/>'
+            f'<path d="M 10 22 C 10 14, 14 10, 22 10" fill="none" stroke="{secondary}" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/>'
+            f'<circle cx="10" cy="10" r="3.2" fill="none" stroke="{primary}" stroke-width="1.1" opacity="0.65"/>'
+            f'<circle cx="10" cy="10" r="1.4" fill="{secondary}" opacity="0.85"/>'
+        )
+        for tx, ty, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
+            els.append(f'<g transform="translate({tx},{ty}) scale({sx},{sy})">{scroll_svg}</g>')
+
+    elif border_style in ("art_deco", "academic_rules", "editorial_dots"):
+        # Geometric Art Deco: layered diamond corner geometry + crisp double frame
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" fill="none" stroke="{primary}" stroke-width="1.0" opacity="0.35"/>')
+        els.append(f'<rect x="{inner_m}" y="{inner_m}" width="{w - 2*inner_m}" height="{h - 2*inner_m}" fill="none" stroke="{primary}" stroke-width="0.6" opacity="0.22"/>')
+        deco_svg = (
+            f'<path d="M 0 32 L 0 0 L 32 0" fill="none" stroke="{primary}" stroke-width="1.8" opacity="0.65"/>'
+            f'<polygon points="10,4 16,10 10,16 4,10" fill="none" stroke="{secondary}" stroke-width="1.2" opacity="0.8"/>'
+            f'<polygon points="10,7 13,10 10,13 7,10" fill="{primary}" opacity="0.65"/>'
+            f'<line x1="18" y1="6" x2="30" y2="6" stroke="{secondary}" stroke-width="1.0" opacity="0.6"/>'
+            f'<line x1="6" y1="18" x2="6" y2="30" stroke="{secondary}" stroke-width="1.0" opacity="0.6"/>'
+        )
+        for tx, ty, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
+            els.append(f'<g transform="translate({tx},{ty}) scale({sx},{sy})">{deco_svg}</g>')
+
+    elif border_style == "corner_brackets":
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="4" fill="none" stroke="{primary}" stroke-width="1.1" opacity="0.55"/>')
+        arm = 24
+        for cx, cy, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
+            els.append(f'<path d="M {cx} {cy + sy*arm} L {cx} {cy} L {cx + sx*arm} {cy}" fill="none" stroke="{primary}" stroke-width="2.2" stroke-linecap="square" opacity="0.7"/>')
+
+    elif border_style == "top_bottom_rules":
+        els.append(f'<line x1="{m}" y1="{m}" x2="{w - m}" y2="{m}" stroke="{primary}" stroke-width="2.0" opacity="0.7"/>')
+        els.append(f'<line x1="{m}" y1="{m + 4}" x2="{w - m}" y2="{m + 4}" stroke="{secondary}" stroke-width="0.8" opacity="0.6"/>')
+        els.append(f'<line x1="{m}" y1="{h - m}" x2="{w - m}" y2="{h - m}" stroke="{primary}" stroke-width="2.0" opacity="0.7"/>')
+        els.append(f'<line x1="{m}" y1="{h - m - 4}" x2="{w - m}" y2="{h - m - 4}" stroke="{secondary}" stroke-width="0.8" opacity="0.6"/>')
+
+    elif border_style == "classic_double":
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" fill="none" stroke="{primary}" stroke-width="1.4" opacity="0.45"/>')
+        els.append(f'<rect x="{inner_m}" y="{inner_m}" width="{w - 2*inner_m}" height="{h - 2*inner_m}" fill="none" stroke="{primary}" stroke-width="0.7" opacity="0.35"/>')
+
+    elif border_style == "swiss_editorial":
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" fill="none" stroke="{primary}" stroke-width="1.2" opacity="0.55"/>')
+        els.append(f'<line x1="{m}" y1="{m}" x2="{m}" y2="{h - m}" stroke="{primary}" stroke-width="3.2" opacity="0.75"/>')
+        els.append(f'<line x1="{m + 5}" y1="{m}" x2="{m + 5}" y2="{h - m}" stroke="{secondary}" stroke-width="1.0" opacity="0.65"/>')
+
+    elif border_style == "soft_pill":
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="28" fill="none" stroke="{primary}" stroke-width="1.4" opacity="0.45"/>')
+        els.append(f'<rect x="{inner_m}" y="{inner_m}" width="{w - 2*inner_m}" height="{h - 2*inner_m}" rx="22" fill="none" stroke="{secondary}" stroke-width="0.8" opacity="0.35"/>')
+
+    elif border_style == "dashed_notebook":
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="12" fill="none" stroke="{primary}" stroke-width="1.3" stroke-dasharray="8,5" opacity="0.55"/>')
+
+    elif border_style == "ribbon_spread":
+        # Mirrored spread border: heavy diagonal outer tabs + subtle dashed binding guide
+        els.append(f'<line x1="{m}" y1="{m}" x2="{w - m}" y2="{m}" stroke="{primary}" stroke-width="1.2" opacity="0.4"/>')
+        els.append(f'<line x1="{m}" y1="{h - m}" x2="{w - m}" y2="{h - m}" stroke="{primary}" stroke-width="1.2" opacity="0.4"/>')
+        els.append(f'<line x1="{w - m}" y1="{m}" x2="{w - m}" y2="{h - m}" stroke="{primary}" stroke-width="1.6" opacity="0.55"/>')
+        els.append(f'<line x1="{m}" y1="{m}" x2="{m}" y2="{h - m}" stroke="{secondary}" stroke-width="1.1" stroke-dasharray="6,6" opacity="0.45"/>')
+        # Extraordinary faceted outer corner ribbons (right side = outer edge on recto, mirrored via CSS for verso)
+        els.append(f'<polygon points="{w - m - 52},{m - 2} {w - m + 2},{m - 2} {w - m + 2},{m + 52} {w - m - 14},{m + 36} {w - m - 14},{m + 14} {w - m - 36},{m + 14}" fill="{primary}" opacity="0.88"/>')
+        els.append(f'<polygon points="{w - m - 38},{m + 4} {w - m - 4},{m + 4} {w - m - 4},{m + 38} {w - m - 12},{m + 30} {w - m - 12},{m + 12} {w - m - 30},{m + 12}" fill="{secondary}" opacity="0.85"/>')
+        els.append(f'<polygon points="{w - m - 52},{h - m + 2} {w - m + 2},{h - m + 2} {w - m + 2},{h - m - 52} {w - m - 14},{h - m - 36} {w - m - 14},{h - m - 14} {w - m - 36},{h - m - 14}" fill="{primary}" opacity="0.88"/>')
+        els.append(f'<polygon points="{w - m - 38},{h - m - 4} {w - m - 4},{h - m - 4} {w - m - 4},{h - m - 38} {w - m - 12},{h - m - 30} {w - m - 12},{h - m - 12} {w - m - 30},{h - m - 12}" fill="{secondary}" opacity="0.85"/>')
+        # Inner spine anchor chevrons that meet at the center fold when 2 pages are open
+        mid_y = h / 2.0
+        els.append(f'<polygon points="{m - 3},{mid_y - 26} {m + 7},{mid_y} {m - 3},{mid_y + 26}" fill="{secondary}" opacity="0.7"/>')
+
+    elif border_style == "prism_corners":
+        # Multi-faceted geometric prism corners mirrored across facing spreads
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" fill="none" stroke="{primary}" stroke-width="0.9" opacity="0.28"/>')
+        prism = (
+            f'<polygon points="0,0 44,0 24,14 14,24 0,44" fill="{primary}" opacity="0.82"/>'
+            f'<polygon points="0,0 28,0 0,28" fill="{secondary}" opacity="0.78"/>'
+            f'<polygon points="18,18 34,18 18,34" fill="{primary}" opacity="0.35"/>'
+            f'<rect x="46" y="2" width="14" height="5" fill="{secondary}" opacity="0.75"/>'
+            f'<rect x="2" y="46" width="5" height="14" fill="{secondary}" opacity="0.75"/>'
+        )
+        for tx, ty, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
+            els.append(f'<g transform="translate({tx},{ty}) scale({sx},{sy})">{prism}</g>')
+
+    elif border_style == "gallery_spread":
+        # Asymmetric open-spine frame with floating architectural corner blocks
+        els.append(f'<line x1="{m + 18}" y1="{m}" x2="{w - m}" y2="{m}" stroke="{primary}" stroke-width="1.3" opacity="0.45"/>')
+        els.append(f'<line x1="{m + 18}" y1="{h - m}" x2="{w - m}" y2="{h - m}" stroke="{primary}" stroke-width="1.3" opacity="0.45"/>')
+        els.append(f'<line x1="{w - m}" y1="{m}" x2="{w - m}" y2="{h - m}" stroke="{primary}" stroke-width="1.8" opacity="0.55"/>')
+        # Spine connector bars at top & bottom that join seamlessly with facing page
+        els.append(f'<rect x="{m - 4}" y="{m - 4}" width="24" height="8" fill="{secondary}" opacity="0.82"/>')
+        els.append(f'<rect x="{m - 4}" y="{h - m - 4}" width="24" height="8" fill="{secondary}" opacity="0.82"/>')
+        # Bold outer architectural corner monoliths
+        els.append(f'<path d="M {w - m - 46} {m} L {w - m} {m} L {w - m} {m + 46} L {w - m - 10} {m + 46} L {w - m - 10} {m + 10} L {w - m - 46} {m + 10} Z" fill="{primary}" opacity="0.85"/>')
+        els.append(f'<rect x="{w - m - 22}" y="{m + 18}" width="7" height="7" fill="{secondary}" opacity="0.9"/>')
+        els.append(f'<path d="M {w - m - 46} {h - m} L {w - m} {h - m} L {w - m} {h - m - 46} L {w - m - 10} {h - m - 46} L {w - m - 10} {h - m - 10} L {w - m - 46} {h - m - 10} Z" fill="{primary}" opacity="0.85"/>')
+        els.append(f'<rect x="{w - m - 22}" y="{h - m - 25}" width="7" height="7" fill="{secondary}" opacity="0.9"/>')
+
+    elif border_style == "gradient_edge":
+        els.append(
+            f'<defs><linearGradient id="edgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">'
+            f'<stop offset="0%" stop-color="{primary}" stop-opacity="0.65"/>'
+            f'<stop offset="100%" stop-color="{secondary}" stop-opacity="0.65"/>'
+            f'</linearGradient></defs>'
+        )
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="14" fill="none" stroke="url(#edgeGrad)" stroke-width="2.0"/>')
+
+    else:
+        # simple_thin: Clean minimalist single-line publication frame
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="8" fill="none" stroke="{primary}" stroke-width="0.9" opacity="0.3"/>')
+
+    return "\n".join(els), w, h
+
+
+def get_border_safe_padding_mm(
+    border_style: str | None,
+    *,
+    logo_position: str | None = None,
+    logo_enabled: bool = False,
+) -> dict[str, float]:
+    """
+    Returns safe inner padding (top, right, bottom, left in mm) so text, headers,
+    footers, academy logo, and illustrations never overlap or hide behind the selected border.
+    All vector borders sit inside 8.5mm..11.5mm; corner/spine borders need extra margin.
+    """
+    bs = (border_style or "rounded_double").lower().strip()
+    if bs == "none":
+        pad = {"top": 14.0, "right": 14.0, "bottom": 14.0, "left": 14.0}
+    elif bs in ("simple_thin", "dashed_notebook", "gradient_edge", "top_bottom_rules"):
+        pad = {"top": 16.0, "right": 15.0, "bottom": 15.0, "left": 15.0}
+    elif bs == "swiss_editorial":
+        # Thick 3.2px left spine + 5px secondary line at x=8.5mm..10.5mm
+        pad = {"top": 16.0, "right": 15.0, "bottom": 15.0, "left": 18.0}
+    else:
+        # Ornate / corner / double borders extend up to ~15-16mm at corners
+        pad = {"top": 18.0, "right": 17.0, "bottom": 16.0, "left": 17.0}
+
+    if logo_enabled and logo_position:
+        pos = str(logo_position).lower()
+        if pos.startswith("top_"):
+            pad["top"] = max(pad["top"], 27.0)
+        elif pos.startswith("bottom_"):
+            pad["bottom"] = max(pad["bottom"], 26.0)
+    return pad
+
+
+def available_content_size_mm(book: BookProject) -> tuple[float, float]:
+    """
+    Computes usable (width_mm, height_mm) inside the selected custom border and logo safe zone,
+    excluding header (~16mm) and footer (~11mm) zones.
+    """
+    from app.services.design.themes import resolve_logo_position
+
+    dims = book.config.dimensions
+    w = float(dims.width_mm or 210.0)
+    h = float(dims.height_mm or 297.0)
+    if dims.orientation == "landscape" and w < h:
+        w, h = h, w
+    logo_cfg = getattr(book.config, "logo", None)
+    logo_enabled = bool(getattr(logo_cfg, "enabled", False) and getattr(logo_cfg, "show_on_interior", True)) if logo_cfg else False
+    logo_pos = resolve_logo_position(book) if logo_enabled else None
+    pad = get_border_safe_padding_mm(
+        getattr(book.config, "border_style", None),
+        logo_position=logo_pos,
+        logo_enabled=logo_enabled,
+    )
+    usable_w = max(80.0, w - pad["left"] - pad["right"])
+    usable_h = max(120.0, h - pad["top"] - pad["bottom"] - 27.0)
+    return round(usable_w, 2), round(usable_h, 2)
+
+
+def generate_unique_book_border_svg(
+    book: BookProject,
+    width_mm: float = 210.0,
+    height_mm: float = 297.0,
+) -> str:
+    inner, w, h = build_border_inner_svg(book, width_mm=width_mm, height_mm=height_mm)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width_mm}mm" height="{height_mm}mm" viewBox="0 0 {w} {h}">\n'
+        f'{inner}\n'
+        '</svg>'
+    )
+
+
+def ensure_book_border_file(project_dir: Path, book: BookProject) -> Path:
+    border_dir = project_dir / "assets" / "borders"
+    border_dir.mkdir(parents=True, exist_ok=True)
+    border_path = border_dir / "book_border.svg"
+    svg_str = generate_unique_book_border_svg(
+        book,
+        width_mm=book.config.dimensions.width_mm,
+        height_mm=book.config.dimensions.height_mm,
+    )
+    border_path.write_text(svg_str, encoding="utf-8")
+    return border_path

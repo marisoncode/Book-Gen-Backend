@@ -1,0 +1,14 @@
+{
+  "id": "golden_02_grade3_plants",
+  "config": {
+    "title": "How Plants Grow",
+    "subject": "Environmental Science",
+    "grade": "Grade 3",
+    "age_group": "8-9 years",
+    "language": "English",
+    "page_count": 8,
+    "theme_id": "nature_workbook",
+    "ai_provider": "local"
+  },
+  "script_text": "Plants need sunlight, water, air, and soil to grow. Roots absorb water from soil. Leaves use sunlight to make food through photosynthesis."
+}

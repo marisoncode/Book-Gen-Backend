@@ -1,0 +1,19 @@
+{
+  "id": "story_english",
+  "display_name": "English Story / Reader",
+  "match_keywords": ["story", "fable", "tale", "moral", "once upon a time", "character", "scene", "adventure", "said", "smiled"],
+  "default_languages": ["en"],
+  "page_rhythm": ["story_beat", "think_and_tell", "independent_task", "teacher_tip"],
+  "text_budget_per_grade": {
+    "1": {"max_words_page": 140, "max_words_sentence": 12, "max_sentences_para": 3},
+    "2": {"max_words_page": 170, "max_words_sentence": 14, "max_sentences_para": 4},
+    "3": {"max_words_page": 210, "max_words_sentence": 16, "max_sentences_para": 4},
+    "4": {"max_words_page": 250, "max_words_sentence": 18, "max_sentences_para": 5},
+    "5": {"max_words_page": 280, "max_words_sentence": 20, "max_sentences_para": 5}
+  },
+  "allowed_response_types": ["ruled_lines", "draw_area", "circle", "tick", "say_aloud"],
+  "allow_notebook_prompts": false,
+  "assessment_style": "story_recall",
+  "script_rules": {"preserve_indic": false, "flag_garbled": true},
+  "prompt_fragment": "Preserve the FULL story text in exact order split at natural story beats. NEVER replace story beats with explainer paragraphs. Place comprehension, vocabulary, and moral reflection between or after beats."
+}

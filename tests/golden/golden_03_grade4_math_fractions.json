@@ -1,0 +1,14 @@
+{
+  "id": "golden_03_grade4_math_fractions",
+  "config": {
+    "title": "Fun with Fractions and Multiplication",
+    "subject": "Mathematics",
+    "grade": "Grade 4",
+    "age_group": "9-10 years",
+    "language": "English",
+    "page_count": 8,
+    "theme_id": "ocean_explorer",
+    "ai_provider": "local"
+  },
+  "script_text": "A fraction shows equal parts of a whole. One half means 1 out of 2 equal parts. Multiplication is repeated addition: 7 x 6 = 42 and 8 x 5 = 40."
+}
