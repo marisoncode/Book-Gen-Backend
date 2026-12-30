@@ -150,7 +150,11 @@ def export_book_to_pdf(
                     [getattr(book.config, "heading_font", None), getattr(book.config, "body_font", None)],
                 )
                 if missing_fonts:
-                    raise RuntimeError(f"Selected font(s) failed to load: {', '.join(missing_fonts)}")
+                    import logging
+                    logging.getLogger(__name__).warning(
+                        "Web font(s) did not report loaded (%s); continuing Playwright PDF export with fallback sans font.",
+                        ", ".join(missing_fonts),
+                    )
                 pg.pdf(
                     path=str(pdf_path),
                     prefer_css_page_size=True,

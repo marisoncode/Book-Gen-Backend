@@ -35,12 +35,6 @@ class Settings(BaseSettings):
     GROQ_FALLBACK_MODEL: str = "qwen/qwen3.8-27b"
     DEFAULT_CLOUDFLARE_IMAGE_MODEL: str = "@cf/black-forest-labs/flux-1-schnell"
 
-    # Adobe Illustrator & InDesign local bridges
-    ILLUSTRATOR_BRIDGE_URL: str = "http://127.0.0.1:8765"
-    ILLUSTRATOR_BRIDGE_TOKEN: str = "local-dev-bridge-token"
-    INDESIGN_BRIDGE_URL: str = "http://127.0.0.1:8766"
-    INDESIGN_BRIDGE_TOKEN: str = "local-dev-bridge-token"
-
     model_config = SettingsConfigDict(
         env_file=str(Path(__file__).resolve().parents[2] / ".env"),
         env_file_encoding="utf-8",

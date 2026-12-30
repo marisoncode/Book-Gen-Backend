@@ -369,8 +369,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     accent = theme.get("accent_color", primary)
     surface = theme.get("surface_color", "#F0FDF4")
     surface_alt = theme.get("surface_alt", "#FFFBEB")
-    h_font = book.config.heading_font or theme.get("heading_font", "Poppins")
-    b_font = book.config.body_font or theme.get("body_font", "Segoe UI")
+    h_font = book.config.heading_font or theme.get("heading_font", "Nunito")
+    b_font = book.config.body_font or theme.get("body_font", "Nunito")
 
     t_scale = tokens["type_scale_pt"]
     b_size = t_scale["body"]
@@ -492,17 +492,82 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     .book-page.is-story p,
     .book-page.is-story .prose:not(:has(.prose)) {{
       {_typo_css_props(typo["paragraph"], font_scale_override="var(--body-pt, " + str(typo["paragraph"]["font_size"]) + "pt)")}
-      margin: 0 0 2.5mm 0;
+      margin: 0 0 4.5mm 0;
       word-spacing: normal;
       background: {primary + "0F" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else "#FFFFFF"};
       border-radius: 14px;
-      padding: 10px 14px;
+      padding: 14px 18px;
       box-shadow: 0 4px 14px rgba(15,23,42,0.08);
       {f"border-left: 6px solid {primary};" if getattr(book.config, "card_style", "left_accent") == "left_accent" else ""}
       {f"border: 2px solid {primary};" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
       {f"border-top: 6px solid {primary}; border-left: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
       {f"border: 1.5px solid {primary}40;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
       {f"border: 2px dashed {primary};" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
+    }}
+    /* ---- Character Conversation Cards (Story pages without paragraph walls) ---- */
+    .convo-list {{
+      display: flex;
+      flex-direction: column;
+      gap: 3.5mm;
+      width: 100%;
+    }}
+    .convo-card {{
+      display: flex;
+      align-items: center;
+      gap: 3.5mm;
+      background: #FFFFFF;
+      border-radius: 14px;
+      padding: 3.5mm 4.8mm;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      border-left: 5.5px solid {primary};
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }}
+    .convo-card:nth-child(even) {{
+      flex-direction: row-reverse;
+      text-align: right;
+      border-left: none;
+      border-right: 5.5px solid {secondary};
+      background: #FEF9F2;
+    }}
+    .convo-avatar {{
+      flex-shrink: 0;
+      width: 12mm;
+      height: 12mm;
+      border-radius: 50%;
+      background: {surface};
+      border: 1.5px solid {primary}35;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18pt;
+      line-height: 1;
+    }}
+    .convo-card:nth-child(even) .convo-avatar {{
+      background: #FFF7ED;
+      border-color: {secondary}55;
+    }}
+    .convo-body {{
+      flex: 1;
+      min-width: 0;
+    }}
+    .convo-speaker {{
+      display: inline-block;
+      font-size: 8.5pt;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: {primary};
+      margin-bottom: 1mm;
+    }}
+    .convo-card:nth-child(even) .convo-speaker {{
+      color: {secondary};
+    }}
+    .convo-line {{
+      font-size: var(--body-pt, {float(typo["paragraph"]["font_size"]):g}pt);
+      line-height: 1.48;
+      font-weight: 600;
+      color: #1E1B4B;
     }}
     .book-page.is-story .image-card img,
     .book-page.is-story .image-slot img {{
@@ -607,6 +672,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       height: 100%;
       box-sizing: border-box;
       min-height: 0;
+      gap: 2mm;
     }}
     .book-page + .book-page {{
       break-before: page;
@@ -1042,31 +1108,57 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       font-weight: 800;
     }}
     img.fluent-emoji {{
-      height: {int(getattr(book.config, "emoji_size", 20) or 20)}px;
-      width: {int(getattr(book.config, "emoji_size", 20) or 20)}px;
+      height: {max(22, int(getattr(book.config, "emoji_size", 26) or 26))}px;
+      width: {max(22, int(getattr(book.config, "emoji_size", 26) or 26))}px;
       max-height: none;
       max-width: none;
-      vertical-align: -0.25em;
+      vertical-align: -0.22em;
       display: inline-block;
       object-fit: contain;
-      margin: 0 2px;
+      margin: 0 3px;
     }}
     h1 img.fluent-emoji, h2 img.fluent-emoji, h3 img.fluent-emoji, h4 img.fluent-emoji, .card-title img.fluent-emoji, .act-title img.fluent-emoji, div:has(> .act-num) img.fluent-emoji {{
-      height: {int(getattr(book.config, "title_emoji_size", 24) or 24)}px;
-      width: {int(getattr(book.config, "title_emoji_size", 24) or 24)}px;
+      height: {max(26, int(getattr(book.config, "title_emoji_size", 30) or 30))}px;
+      width: {max(26, int(getattr(book.config, "title_emoji_size", 30) or 30))}px;
+    }}
+    /* Big, prominent reference-PDF emoji sizes inside tiles, story avatars, odd-one-out strips, and self-check ratings */
+    .wb-tile img.fluent-emoji,
+    .wb-odd-strip img.fluent-emoji,
+    .ai-custom-page div[style*="background:#FEF9E7"] img.fluent-emoji,
+    .ai-custom-page div[style*="background: #FEF9E7"] img.fluent-emoji,
+    .ai-custom-page div[style*="background:#FEF7E6"] img.fluent-emoji,
+    .ai-custom-page div[style*="background: #FEF7E6"] img.fluent-emoji,
+    .ai-custom-page label[style*="background:#FEF9E7"] img.fluent-emoji,
+    .ai-custom-page label[style*="background: #FEF9E7"] img.fluent-emoji,
+    .ai-custom-page div[style*="text-align:center"] > img.fluent-emoji,
+    .ai-custom-page div[style*="text-align: center"] > img.fluent-emoji {{
+      height: {max(40, int(getattr(book.config, "emoji_size", 26) or 26) + 18)}px;
+      width: {max(40, int(getattr(book.config, "emoji_size", 26) or 26) + 18)}px;
+      margin: 2px auto;
+    }}
+    .convo-avatar img.fluent-emoji {{
+      height: 32px;
+      width: 32px;
+      margin: 0;
+    }}
+    .wb-story-box img.fluent-emoji {{
+      height: 46px;
+      width: 46px;
     }}
     .ai-custom-page, .ai-custom-page p, .ai-custom-page li, .ai-custom-page td, .ai-custom-page th, .ai-custom-page label {{
       {_typo_css_props(typo["paragraph"], font_scale_override="var(--body-pt, " + str(typo["paragraph"]["font_size"]) + "pt)")}
       line-height: var(--line-h, {float(typo["paragraph"]["line_height"]):g});
+      color: #1E293B;
     }}
     .ai-custom-page h2, .ai-custom-page h3, .ai-custom-page h4, .ai-custom-page .card-title, .ai-custom-page .act-title {{
       {_typo_css_props(typo["section_heading"])}
+      color: #1E1B4B;
     }}
     {"" if getattr(book.config, "card_style", "left_accent") == "left_accent" else f'''
-    .ai-custom-page div[style*="border-radius"] {{
+    .ai-custom-page > div[style*="border-radius"] {{
       border-left: none;
       {"border: 2px solid " + primary + "; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
-      {"border-top: 6px solid " + primary + "; border-left: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
+      {"border-top: 5px solid " + primary + "; border-left: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
       {"border: 1.5px solid " + primary + "40; background: " + primary + "0F;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
       {"border: 2px dashed " + primary + "; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
     }}
@@ -1160,69 +1252,240 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       background: #FFFFFF;
       display: inline-block;
     }}
-    /* ---- AI Custom Page Grid & MIWAY K-1 Typography Scale ---- */
+    /* ---- MIWAY Reference Workbook Widgets ---- */
+    .wb-name-bar {{
+      display: flex;
+      align-items: baseline;
+      width: 100%;
+      gap: 6mm;
+      padding: 1.5mm 0 1mm 0;
+      margin-top: 1.2mm;
+      border-top: 1.5px dashed #CBD5E1;
+      font-size: 9pt;
+      font-weight: 700;
+      color: #1E1B4B;
+    }}
+    .wb-name-field {{
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      flex: 1.4;
+    }}
+    .wb-date-field {{
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      flex: 0.7;
+    }}
+    .wb-name-line {{
+      flex: 1;
+      border-bottom: 1.2px solid #94A3B8;
+      height: 0;
+    }}
+    .wb-chk {{
+      display: inline-block;
+      width: 15px;
+      height: 15px;
+      min-width: 15px;
+      border: 1.8px solid #334155;
+      border-radius: 4px;
+      background: #FFFFFF;
+      vertical-align: -2.5px;
+      margin: 0 5px 0 1px;
+    }}
+    .wb-radio {{
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      min-width: 14px;
+      border: 1.8px solid #334155;
+      border-radius: 50%;
+      background: #FFFFFF;
+      vertical-align: -2px;
+      margin: 0 4px 0 1px;
+    }}
+    .wb-choice {{
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin: 0 4px;
+      font-weight: 600;
+    }}
+    .wb-blank {{
+      display: inline-block;
+      min-width: 14mm;
+      border-bottom: 1.8px solid #1E293B;
+      margin: 0 3px;
+      height: 0.9em;
+      vertical-align: baseline;
+    }}
+    .wb-num-box {{
+      display: inline-block;
+      width: 9mm;
+      height: 9mm;
+      border: 1.8px solid #1E1B4B;
+      border-radius: 6px;
+      background: #FFFFFF;
+      vertical-align: middle;
+    }}
+    .wb-draw-box {{
+      margin-top: 2.5mm;
+      min-height: 22mm;
+      border: 1.8px dashed #94A3B8;
+      border-radius: 10px;
+      background: #FFFFFF;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 1.5mm 3mm;
+      font-size: 8pt;
+      font-weight: 600;
+      color: #94A3B8;
+    }}
+    .wb-story-box {{
+      background: #FEF6EE;
+      border-radius: 12px;
+      padding: 3.5mm 4.5mm;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4mm;
+      font-size: 13pt;
+      line-height: 1.55;
+      color: #1E1B4B;
+    }}
+    .wb-tile-grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+      gap: 2.8mm;
+      margin-top: 2mm;
+    }}
+    .wb-tile {{
+      background: #FEF7E6;
+      border-radius: 12px;
+      padding: 2.5mm 2mm;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.2mm;
+    }}
+    .wb-match-row {{
+      display: grid;
+      grid-template-columns: 1fr 18mm 1.2fr;
+      align-items: center;
+      gap: 2mm;
+      padding: 1.8mm 0;
+    }}
+    .wb-odd-strip {{
+      background: #FDF2F8;
+      border-radius: 12px;
+      padding: 3mm 4mm;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3mm;
+      text-align: center;
+      align-items: center;
+    }}
+    .wb-2col {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3.5mm;
+      align-items: stretch;
+    }}
+    /* ---- AI Custom Page Grid & MIWAY Reference Typography Scale ---- */
     .ai-custom-page {{
       width: 100%;
       flex: 1 1 auto;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 4.5mm;
-      font-size: 15.5px;
-      line-height: 1.55;
-      color: #0F172A;
+      justify-content: flex-start;
+      gap: 3.8mm;
+      color: #1E293B;
     }}
-    /* Ensure inner cards inside AI custom HTML are ALWAYS crisp white with 6px left stripe & strong box-shadow */
-    .ai-custom-page [style*="border-left"] {{
+    /* Ensure top-level activity cards inside AI custom HTML are crisp white with 5px left stripe & soft shadow */
+    .ai-custom-page > div[style*="border-left"],
+    .ai-custom-page > div.ai-card {{
       background-color: #FFFFFF;
-      border-left-width: 6px;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.06);
-      border-radius: 16px;
-      margin-bottom: 4mm;
-      padding: 4mm 5mm;
+      border-left-width: 5.5px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      border-radius: 14px;
+      margin-bottom: 0;
+      padding: 3.6mm 4.8mm;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }}
     .ai-custom-page [style*="border-radius:50%"],
     .ai-custom-page [style*="border-radius: 50%"] {{
-      margin-bottom: 1.5mm;
       vertical-align: middle;
     }}
     .ai-custom-page h1 {{
-      font-size: 32px;
+      font-size: {float(typo["chapter_title"]["font_size"]):g}pt;
       font-weight: 800;
       line-height: 1.15;
       color: {primary};
     }}
-    .ai-custom-page h2 {{
-      font-size: 20px;
-      font-weight: 700;
-      line-height: 1.25;
-      color: #0F172A;
-      margin-bottom: 2.5mm;
-    }}
+    .ai-custom-page h2,
     .ai-custom-page h3,
     .ai-custom-page .subheading {{
-      font-size: 20px;
-      font-weight: 600;
-      line-height: 1.3;
-      color: #475569;
-      margin-bottom: 2.5mm;
+      font-size: {float(typo["section_heading"]["font_size"]):g}pt;
+      font-weight: {typo["section_heading"].get("font_weight", "700")};
+      line-height: {float(typo["section_heading"].get("line_height", 1.25)):g};
+      color: #1E1B4B;
+      margin: 0 0 2.2mm 0;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1.5mm;
     }}
     .ai-custom-page p,
     .ai-custom-page li,
     .ai-custom-page td,
     .ai-custom-page th,
-    .ai-custom-page label,
-    .ai-custom-page input {{
-      font-size: 18px;
-      line-height: 1.5;
+    .ai-custom-page label {{
+      font-size: var(--body-pt, {float(typo["paragraph"]["font_size"]):g}pt);
+      font-weight: {typo["paragraph"].get("font_weight", "normal")};
+      line-height: var(--line-h, {float(typo["paragraph"]["line_height"]):g});
       margin-top: 0;
-      margin-bottom: 1.5mm;
+      margin-bottom: 1.4mm;
+      color: #1E293B;
+    }}
+    .ai-custom-page ul,
+    .ai-custom-page ol {{
+      margin: 1mm 0 1.5mm 0;
+      padding-left: 5mm;
+    }}
+    .ai-custom-page ul[style*="list-style:none"],
+    .ai-custom-page ul[style*="list-style: none"],
+    .ai-custom-page ol[style*="list-style:none"],
+    .ai-custom-page ol[style*="list-style-type:none"],
+    .ai-custom-page ol[style*="list-style-type: none"] {{
+      padding-left: 0;
     }}
     .ai-custom-page small,
     .ai-custom-page .teacher-note {{
-      font-size: 10px;
-      font-style: italic;
+      font-size: 8.5pt;
       line-height: 1.35;
+      color: #475569;
+    }}
+    .ai-custom-page .write-lines {{
+      margin: 2.2mm 0;
+      gap: 2.6mm;
+      padding: 2.2mm 0;
+    }}
+    .ai-custom-page table {{
+      width: 100%;
+      border-collapse: collapse;
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 1.5mm 0;
+    }}
+    .ai-custom-page table th,
+    .ai-custom-page table td {{
+      border-bottom: 1px solid #E2E8F0;
+      padding: 2mm 2.5mm;
+      vertical-align: middle;
     }}
     .ai-custom-page,
     .ai-custom-page * {{
@@ -1264,7 +1527,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       text-align: center;
       box-sizing: border-box;
     }}
-    .ai-custom-page img {{
+    .ai-custom-page img:not(.fluent-emoji) {{
       max-height: 46mm;
       width: auto;
       object-fit: contain;
@@ -1600,56 +1863,114 @@ def _render_single_page_inner(
     )
     _is_lesson_hdr = tpl not in ("cover", "toc", "back_cover")
     _chap_pill = (
-        f'<div style="color:{secondary};font-size:8.5pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:0.6mm;">{chapter_label}</div>'
+        f'<div style="display:inline-block;background:{secondary};color:{_contrast_text(secondary)};'
+        f'font-size:7.8pt;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;'
+        f'padding:0.8mm 2.8mm;border-radius:999px;margin-bottom:1.2mm;">{chapter_label}</div>'
         if (_is_lesson_hdr and chapter_label and chapter_label != "NONE") else ""
     )
-    _name_date_row = ""
+    _name_date_row = (
+        '<div class="wb-name-bar">'
+        '<div class="wb-name-field"><span>Name</span><span class="wb-name-line"></span></div>'
+        '<div class="wb-date-field"><span>Date</span><span class="wb-name-line"></span></div>'
+        '</div>'
+        if _is_lesson_hdr else ""
+    )
     _hdr_badge_txt = " • ".join(p for p in [book.config.subject, book.config.grade] if p and p.strip())
     _right_strip = (
-        f'<div style="display:inline-flex;align-items:center;padding:1mm 3mm;border-radius:10px;'
-        f'background:{primary}12;border:1px solid {primary}35;color:{primary};'
-        f'font-size:8pt;font-weight:700;flex-shrink:0;margin-top:0.5mm;">{_esc(_hdr_badge_txt)}</div>'
-        if (_is_lesson_hdr and _hdr_badge_txt) else ""
+        render_habit_pencil_strip_svg(
+            page_number=migrated.page_number or 1,
+            subject=book.config.subject,
+            primary=primary,
+            secondary=secondary,
+        )
+        if _is_lesson_hdr else ""
+    )
+    _i_can_txt = str((migrated.content_data or {}).get("i_can") or "").strip()
+    _i_can_html = (
+        f'<div style="display:flex;align-items:center;gap:1.8mm;margin-top:0.8mm;font-size:9pt;font-weight:700;color:#1E1B4B;">'
+        f'<span style="background:{secondary};color:{_contrast_text(secondary)};font-size:7pt;font-weight:800;'
+        f'padding:0.4mm 2mm;border-radius:999px;flex-shrink:0;">I can</span>'
+        f'<span>{_esc(_i_can_txt)}</span></div>'
+        if (_is_lesson_hdr and _i_can_txt) else ""
     )
     header_html = f"""
-    <header class="page-header" style="display:flex;flex-direction:column;gap:0.5mm;">
+    <header class="page-header" style="display:flex;flex-direction:column;align-items:stretch;gap:0.5mm;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;width:100%;">
         <div style="min-width:0;flex:1;">
           {_chap_pill}
           <h2 class="page-title" style="margin:0;">{page_heading}</h2>
+          {_i_can_html}
         </div>
         {_right_strip}
       </div>
       {_name_date_row}
     </header>
     """
-    _tip_pool = [
-        f"Read '{migrated.title}' aloud once before starting.",
-        f"Take your time and check each answer in '{migrated.title}'.",
-        f"Circle tricky words in '{migrated.title}' and talk about them.",
-        f"Share one thing you learned from '{migrated.title}' with a friend.",
-        f"Look closely at the pictures while doing '{migrated.title}'.",
-        f"Say your answer softly before writing it on this page.",
-        f"Try the first one together, then do the rest on your own.",
-        f"Give yourself a star when you finish '{migrated.title}'!",
-    ]
     cd = migrated.content_data or {}
     footer_note_raw = str(getattr(migrated, "teacher_tip", "") or cd.get("teacher_tip") or "").strip()
     if not footer_note_raw and tpl not in ("cover", "toc", "back_cover"):
-        seed_idx = (migrated.page_number + sum(ord(c) for c in (book.config.title or ""))) % len(_tip_pool)
-        footer_note_raw = _tip_pool[seed_idx]
-    footer_note_short = (footer_note_raw[:95] + "…") if len(footer_note_raw) > 95 else footer_note_raw
+        footer_note_raw = (
+            f"Guide the learner step by step through '{migrated.title}'. Read prompts aloud once, then let the child try independently."
+        )
+    _footer_typo = _resolved_typography_map(
+        book,
+        book.config.heading_font or theme.get("heading_font", "Nunito"),
+        book.config.body_font or theme.get("body_font", "Nunito"),
+        float(tokens["type_scale_pt"]["body"]),
+    )["footer"]
     footer_note_html = (
-        f'<div style="font-family:\'Comic Sans MS\',cursive,sans-serif;font-size:9pt;font-weight:700;color:#0F172A;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:78%;">{_esc(footer_note_short)}</div>'
-        if footer_note_short else ""
+        f'<div style="font-size:{float(_footer_typo["font_size"]):g}pt;font-weight:{_esc(_footer_typo.get("font_weight", "normal"))};color:#334155;line-height:{float(_footer_typo.get("line_height", 1.35)):g};">'
+        f'<strong style="color:{secondary};">Teacher note</strong>&nbsp; {_esc(footer_note_raw)}'
+        f'</div>'
+        if (footer_note_raw and tpl not in ("cover", "toc", "back_cover")) else ""
     )
-    footer_html = f"""
+    _unit_footer_txt = _esc(book.config.title) + (
+        f" &nbsp;·&nbsp; {_esc(migrated.chapter)}"
+        if (migrated.chapter and str(migrated.chapter).strip().lower() not in ("none", "lesson")) else ""
+    )
+    _real_life_txt = str((migrated.content_data or {}).get("real_life") or "").strip()
+    _habit_strip_html = ""
+    if _is_lesson_hdr and _real_life_txt:
+        _h_list = [
+            ("H1", "I am in charge", "#DC2626"),
+            ("H2", "Have a plan", "#DB2777"),
+            ("H3", "Work first, then play", "#B45309"),
+            ("H4", "Everyone can win", "#0F766E"),
+            ("H5", "Listen before you talk", "#7C3AED"),
+            ("H6", "Together is better", "#16A34A"),
+            ("H7", "Balance feels best", "#1D4ED8"),
+        ]
+        _hc, _hl, _hclr = _h_list[max(0, (migrated.page_number or 1) - 1) % len(_h_list)]
+        _habit_strip_html = (
+            f'<div style="display:flex;align-items:center;justify-content:space-between;gap:2.5mm;'
+            f'border:1.2px solid #1E1B4B;border-radius:999px;background:#FFFFFF;padding:1.1mm 3mm;margin-bottom:1.2mm;">'
+            f'<div style="display:flex;align-items:center;gap:1.8mm;min-width:0;flex:1;font-size:7.6pt;color:#1E1B4B;">'
+            f'<span style="width:5mm;height:5mm;border-radius:50%;background:{_hclr};color:#FFFFFF;font-size:6.5pt;'
+            f'font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">{_hc}</span>'
+            f'<strong style="color:{_hclr};white-space:nowrap;">{_hl}</strong>'
+            f'<span style="background:#1E1B4B;color:#FFFFFF;font-size:6.2pt;font-weight:700;padding:0.3mm 1.6mm;'
+            f'border-radius:999px;white-space:nowrap;">Real life</span>'
+            f'<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{_esc(_real_life_txt)}</span>'
+            f'</div>'
+            f'<span style="font-size:7pt;font-weight:700;color:#475569;white-space:nowrap;flex-shrink:0;">How did I do? &nbsp;☺ &nbsp;😐 &nbsp;☹</span>'
+            f'</div>'
+        )
+    if tpl in ("cover", "toc", "back_cover"):
+        footer_html = f"""
     <footer class="page-footer">
-      <div style="display:flex;flex-direction:column;gap:0.5mm;min-width:0;flex:1;">
-        <span style="font-size:7.8pt;color:#64748B;">{_esc(book.config.title)}{f" • {_esc(migrated.chapter)}" if (migrated.chapter and str(migrated.chapter).strip().lower() != "none") else ""}</span>
-        {footer_note_html}
-      </div>
+      <span style="font-size:8pt;color:#64748B;">{_unit_footer_txt}</span>
       {badge_html}
+    </footer>
+    """
+    else:
+        footer_html = f"""
+    <footer class="page-footer" style="flex-direction:column;align-items:stretch;gap:1.5mm;border-top:2px solid #1E1B4B;padding-top:2.2mm;margin-top:2.5mm;">
+      {_habit_strip_html}
+      <div style="display:flex;align-items:center;gap:3mm;width:100%;">
+        {badge_html}
+        <div style="flex:1;min-width:0;">{footer_note_html}</div>
+      </div>
+      <div style="text-align:center;font-size:7.2pt;color:#94A3B8;letter-spacing:0.02em;">{_unit_footer_txt}</div>
     </footer>
     """
 
@@ -1786,18 +2107,42 @@ def _render_single_page_inner(
     card_kit_id = sum(kit_seed) % 4
     layout_cls = f"layout-{resolved_layout.replace('_', '-')}"
     custom_html_raw = str((page.content_data or {}).get("custom_html") or "").strip()
-    if custom_html_raw and tpl not in ("cover", "toc", "back_cover"):
-        safe_custom_html = re.sub(r"<script\b[^>]*>.*?</script>", "", custom_html_raw, flags=re.IGNORECASE | re.DOTALL)
-        safe_custom_html = re.sub(r"\b(?:font-size|font-family|line-height)\s*:[^;\"']+;?", "", safe_custom_html, flags=re.IGNORECASE)
-        emoji_px = int(getattr(book.config, "emoji_size", 24) or 24)
+    if is_story and not custom_html_raw:
+        convo_turns = _extract_conversation_turns(page, migrated)
+        if convo_turns:
+            convo_colors = [primary, secondary, "#2563EB", "#E11D48", "#7C3AED", "#0D9488"]
+            convo_html_items = []
+            for idx_c, turn in enumerate(convo_turns):
+                sp = _esc(turn.get("speaker") or f"Speaker {idx_c + 1}")
+                ln = _esc(turn.get("line") or "")
+                em = turn.get("emoji") or "💬"
+                clr = convo_colors[idx_c % len(convo_colors)]
+                side_border = f"border-right-color:{clr};" if idx_c % 2 == 1 else f"border-left-color:{clr};"
+                convo_html_items.append(
+                    f'<div class="convo-card" style="{side_border}">'
+                    f'<div class="convo-avatar">{em}</div>'
+                    f'<div class="convo-body">'
+                    f'<div class="convo-speaker" style="color:{clr};">{sp}</div>'
+                    f'<div class="convo-line">&ldquo;{ln}&rdquo;</div>'
+                    f'</div></div>'
+                )
+            emoji_px = max(22, int(getattr(book.config, "emoji_size", 26) or 26))
+            convo_block_html = _replace_emojis_with_fluent_3d(
+                f'<div class="convo-list">{"".join(convo_html_items)}</div>',
+                emoji_size_px=emoji_px,
+            )
+            layout_cls = "layout-text-focus"
+            story_img_html = f'<div class="slot-hero" style="max-height:76mm;display:flex;justify-content:center;align-items:center;">{aside_html}</div>' if aside_html.strip() else ""
+            body_html_content = f"{story_img_html}{convo_block_html}"
+        else:
+            body_html_content = "".join(body_sections)
+    elif custom_html_raw and tpl not in ("cover", "toc", "back_cover"):
+        safe_custom_html = _upgrade_activity_html(custom_html_raw, primary=primary, secondary=secondary)
+        emoji_px = max(22, int(getattr(book.config, "emoji_size", 26) or 26))
         safe_custom_html = _replace_emojis_with_fluent_3d(safe_custom_html, emoji_size_px=emoji_px)
-        # Always give AI-designed custom_html the full 100% page width (never squish into split_2col)
+        # Always give AI-designed custom_html the full 100% page width, with direct card children for flex gap
         layout_cls = "layout-text-focus"
-        body_html_content = (
-            f'<div class="ai-custom-page">'
-            f'<div style="width:100%;">{safe_custom_html}</div>'
-            f'</div>'
-        )
+        body_html_content = f'<div class="ai-custom-page">{safe_custom_html}</div>'
     else:
         body_html_content = "".join(body_sections)
 
@@ -1845,12 +2190,19 @@ _EMOJI_RE = re.compile(
 
 
 def _get_cached_emoji_src(hex_cp: str) -> str:
-    """Return a local data:image/svg+xml URI for the emoji, caching from Twemoji CDN on first use."""
-    cache_dir = Path("storage/assets/emojis")
+    """Return a local data:image/svg+xml URI for the emoji from the bundled Twemoji library (or cache from CDN)."""
+    backend_root = Path(__file__).resolve().parents[3]
+    cache_dir = backend_root / "storage" / "assets" / "emojis"
+    fallback_dirs = [
+        cache_dir / f"{hex_cp}.svg",
+        backend_root / "assets" / "emoji" / f"emoji_u{hex_cp}.svg",
+        Path("storage/assets/emojis") / f"{hex_cp}.svg",
+    ]
+    for cand in fallback_dirs:
+        if cand.exists():
+            b64 = base64.b64encode(cand.read_bytes()).decode("ascii")
+            return f"data:image/svg+xml;base64,{b64}"
     svg_path = cache_dir / f"{hex_cp}.svg"
-    if svg_path.exists():
-        b64 = base64.b64encode(svg_path.read_bytes()).decode("ascii")
-        return f"data:image/svg+xml;base64,{b64}"
     url = f"https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/{hex_cp}.svg"
     try:
         import urllib.request
@@ -1888,6 +2240,162 @@ def _replace_emojis_with_fluent_3d(html: str, emoji_size_px: int = 24) -> str:
     return _EMOJI_RE.sub(_sub, html)
 
 
+def _extract_conversation_turns(page: PageData, migrated: PageData) -> List[Dict[str, str]]:
+    """Returns character conversation turns (speaker + spoken line + emoji) for story pages, avoiding paragraph walls."""
+    cd = getattr(page, "content_data", None) or {}
+    raw_dialogue = cd.get("dialogue")
+    if isinstance(raw_dialogue, list) and raw_dialogue:
+        out: List[Dict[str, str]] = []
+        for idx, d in enumerate(raw_dialogue, start=1):
+            if isinstance(d, dict) and str(d.get("line", "")).strip():
+                out.append({
+                    "speaker": str(d.get("speaker") or f"Speaker {idx}").strip(),
+                    "line": str(d.get("line")).strip().strip('"\u201c\u201d'),
+                    "emoji": str(d.get("emoji") or "💬").strip(),
+                })
+        if out:
+            return out
+
+    # Fallback for existing story pages that store text in paragraphs/blocks:
+    # extract spoken lines ("...") and label each turn with the nearest character/noun.
+    raw_text = ""
+    for b in migrated.blocks:
+        if b.block_type == BlockType.PARAGRAPH and (b.text or "").strip():
+            raw_text += ("\n\n" + b.text.strip())
+    if not raw_text.strip() and isinstance(cd.get("paragraphs"), list):
+        raw_text = "\n\n".join(str(p) for p in cd["paragraphs"] if str(p).strip())
+    if not raw_text.strip():
+        return []
+
+    char_emoji_map = {
+        "rabbit": "🐰",
+        "goat": "🐐",
+        "elephant": "🐘",
+        "boy": "👦",
+        "girl": "👧",
+        "chandru": "👦",
+        "janu": "👧",
+        "teacher": "🧑‍🏫",
+        "friend": "🙂",
+        "amma": "👩",
+        "mother": "👩",
+        "father": "👨",
+    }
+    turns: List[Dict[str, str]] = []
+    for para in [p.strip() for p in raw_text.split("\n\n") if p.strip()]:
+        quotes = re.findall(r'["\u201c]([^"\u201d]+)["\u201d]', para)
+        if quotes:
+            # Guess speaker from mentioned character name in the same paragraph
+            p_low = para.lower()
+            speaker = "Speaker"
+            emoji = "💬"
+            for word, em in char_emoji_map.items():
+                if word in p_low:
+                    speaker = word.title()
+                    emoji = em
+                    break
+            # If the paragraph says `I said, "..."`, attribute to Boy/Narrator
+            if re.search(r'\bI\s+(?:said|asked|replied|shouted)\b', para):
+                speaker = "Me"
+                emoji = "👦"
+            for q in quotes:
+                clean_q = q.strip()
+                if clean_q:
+                    turns.append({"speaker": speaker, "line": clean_q, "emoji": emoji})
+        else:
+            turns.append({"speaker": f"Line {len(turns) + 1}", "line": para, "emoji": "💬"})
+    return turns
+
+
+from app.services.rendering.workbook_components import (
+    expand_workbook_shortcodes,
+    render_habit_pencil_strip_svg,
+)
+
+
+def _upgrade_activity_html(raw_html: str, primary: str = "#1B7F5C", secondary: str = "#F59E0B") -> str:
+    """Sanitizes LLM-generated worksheet HTML and upgrades rough form tags into crisp print-ready workbook widgets."""
+    out = re.sub(r"<script\b[^>]*>.*?</script>", "", raw_html, flags=re.IGNORECASE | re.DOTALL)
+    out = expand_workbook_shortcodes(out, primary=primary, secondary=secondary)
+    # Only strip inline font-family so book typography wins while preserving intentional label/quote sizes
+    out = re.sub(r"\bfont-family\s*:[^;\"']+;?", "", out, flags=re.IGNORECASE)
+    out = re.sub(r"comic sans ms", "Nunito", out, flags=re.IGNORECASE)
+
+    # 1. Replace <textarea>...</textarea> with print-ready 4-line red/blue ruled handwriting bands
+    ruled_lines_html = (
+        '<div class="write-lines"><span></span><span></span></div>'
+        '<div class="write-lines"><span></span><span></span></div>'
+    )
+    out = re.sub(r"<textarea\b[^>]*>.*?</textarea>", ruled_lines_html, out, flags=re.IGNORECASE | re.DOTALL)
+
+    # 2. Deduplicate double-printed radio labels like: <input type="radio" ...> a <label ...>a</label>
+    def _dedup_radio(m: re.Match) -> str:
+        plain_txt = (m.group(1) or "").strip()
+        lbl_txt = (m.group(2) or "").strip()
+        chosen = lbl_txt or plain_txt
+        return f'<span class="wb-choice"><span class="wb-radio"></span>{chosen}</span>'
+
+    out = re.sub(
+        r'<input\b[^>]*type=["\']radio["\'][^>]*\/?>\s*([^<]{1,24}?)\s*<label\b[^>]*>\s*([^<]{1,24}?)\s*</label>',
+        _dedup_radio,
+        out,
+        flags=re.IGNORECASE,
+    )
+    # Replace remaining standalone <input type="radio">, <input type="checkbox">, and <input type="text"> with printable hollow shapes / blanks
+    out = re.sub(r'<input\b[^>]*type=["\']radio["\'][^>]*\/?>', '<span class="wb-radio"></span>', out, flags=re.IGNORECASE)
+    out = re.sub(r'<input\b[^>]*type=["\']checkbox["\'][^>]*\/?>', '<span class="wb-chk"></span>', out, flags=re.IGNORECASE)
+    out = re.sub(r'<input\b[^>]*type=["\']text["\'][^>]*\/?>', '<span class="wb-blank"></span>', out, flags=re.IGNORECASE)
+
+    # 3. Fix double bullets like "• • " or "<li>• "
+    out = re.sub(r"•\s*•\s*", "• ", out)
+    out = re.sub(r"(<li\b[^>]*>)\s*•\s*", r"\1", out, flags=re.IGNORECASE)
+
+    # 4. Upgrade plain numbered card headings (e.g. <h3>1. Dictation Words</h3> or <h3>1 Read & Explore</h3>)
+    #    into crisp colored rounded-square badge headers matching the card accent sequence
+    badge_palette = [secondary, primary, "#2563EB", "#E11D48", "#7C3AED", "#0D9488"]
+    card_idx = [0]
+
+    def _badge_h3(m: re.Match) -> str:
+        attrs = m.group(1) or ""
+        num = m.group(2)
+        rest = m.group(3)
+        if 'act-num' in rest or 'card-num' in rest:
+            return m.group(0)
+        color = badge_palette[card_idx[0] % len(badge_palette)]
+        card_idx[0] += 1
+        return (
+            f'<h3{attrs}><span class="act-num" style="background:{color};color:#FFFFFF;'
+            f'border-radius:6px;min-width:22px;height:22px;font-size:11pt;margin-right:4px;">{num}</span>'
+            f'{rest}</h3>'
+        )
+
+    out = re.sub(
+        r"<h3([^>]*)>\s*(\d{1,2})(?:\uFE0F?\u20E3|[.)]+)?\s+(.+?)</h3>",
+        _badge_h3,
+        out,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 5. Replace 3+ consecutive underscores with crisp solid bottom-border blanks
+    out = re.sub(r"_{3,}", '<span class="wb-blank"></span>', out)
+
+    # 6. Soften excess inline bottom margins on cards so flex gap owns spacing uniformly
+    out = re.sub(r"margin-bottom\s*:\s*14px\s*;?", "margin-bottom:0;", out, flags=re.IGNORECASE)
+
+    # 7. Convert empty cells in "I Can..." self-check tables (Yes ○ | No ○) into printable hollow circles
+    def _fill_empty_td(m: re.Match) -> str:
+        attrs = m.group(1) or ""
+        if "style=" in attrs.lower():
+            attrs = re.sub(r'style=(["\'])(.*?)\1', r'style=\1\2;text-align:center;\1', attrs, count=1, flags=re.IGNORECASE)
+        else:
+            attrs = f'{attrs} style="text-align:center;"'
+        return f'<td{attrs}><span class="wb-radio"></span></td>'
+
+    out = re.sub(r"<td\b([^>]*)>\s*</td>", _fill_empty_td, out, flags=re.IGNORECASE)
+
+    return out
+
+
 _AUTO_FIT_SCRIPT = """<script>
 window.addEventListener("load", function () {
   document.querySelectorAll(".book-page").forEach(function (page) {
@@ -1895,7 +2403,7 @@ window.addEventListener("load", function () {
     if (!body) return;
     var target = page.querySelector(".ai-custom-page") || body;
     var z = 1.0;
-    while (body.scrollHeight > body.clientHeight + 2 && z > 0.85) {
+    while (body.scrollHeight > body.clientHeight + 2 && z > 0.66) {
       z = Math.round((z - 0.04) * 100) / 100;
       target.style.zoom = String(z);
     }

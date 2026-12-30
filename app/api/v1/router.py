@@ -2,11 +2,10 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     assets,
     books,
+    exports,
     gallery,
     generation,
     health,
-    illustrator,
-    indesign,
     jobs,
     outline,
     pages,
@@ -29,8 +28,7 @@ api_router.include_router(pages.router)
 api_router.include_router(assets.router)
 api_router.include_router(themes.router)
 api_router.include_router(validation.router)
-api_router.include_router(illustrator.router)
-api_router.include_router(indesign.router)
+api_router.include_router(exports.router)
 api_router.include_router(settings.router)
 api_router.include_router(jobs.router)
 api_router.include_router(storybook.router)

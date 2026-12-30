@@ -13,10 +13,10 @@ SCHEMA_HINTS: Dict[str, str] = {
     "introduction": '{"heading": str, "welcome_text": str (30-45 words, warm & simple for kids), "objectives": [3-4 short kid-friendly goals], "tip_box": str (1 short fun tip)}',
     "learning_objectives": '{"heading": str, "welcome_text": str (30-45 words), "objectives": [3-4 short goals], "tip_box": str}',
     "preface": '{"heading": str, "welcome_text": str (30-45 words), "objectives": [3-4 short goals], "tip_box": str}',
-    "explanation": '{"heading": str, "illustration_prompt": str (1 concrete, text-free visual scene of the exact activity object/material on this page), "custom_html": str (self-contained HTML+inline-CSS flowing LEFT-TO-RIGHT: ONE activity per pure white rounded card (background:#FFFFFF;border-radius:16px;padding:14px 18px;margin-bottom:14px;box-shadow:0 4px 14px rgba(15,23,42,0.10)) with a DIFFERENT 6px coloured left accent border per card — NEVER wrap multiple activities inside one outer card; aim for 3-4 balanced cards per A4 page. EMOJI/ICON PLACEMENT: ALWAYS include 1 relevant Unicode emoji in EVERY card title (e.g. <span class="act-num">1</span> Read &amp; Explore 📖) AND place a matching Unicode emoji directly beside every concrete noun, dictation word, or activity item (e.g. 🍎 apple, 🐘 elephant, ✏️ sentence). NEVER put a single lonely emoji on the far left of a card; ALWAYS put each question or dictation item on its own line (<br/> or <li>) so items never run together in one paragraph, plus (1) Picture-choice/fill-in tiles: use a 3–5 column grid (display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:10px) of soft-cream rounded tiles (background:#FEF9E7;border-radius:12px;padding:10px;text-align:center) with icon on top and word/checkbox/blank underneath; (2) Side-by-side short cards: when two short tasks pair naturally (e.g. Meanings + Opposites, Draw + Talk), place them in a 2-column grid (display:grid;grid-template-columns:1fr 1fr;gap:12px); (3) Matching activities: render a 2-column dot-matching layout (left item • ... • right item) ONLY when the script has a match task; (4) Tables & self-check rubrics: render clean rounded tables with a tinted header row ONLY when the script has tabular data or an I-can checklist; (5) Pill choice chips (○ Yes / ○ No) for quick choices, and side-anchor flexbox (text left, 56px icon right) on reading cards; (6) Visual/counting diagrams: whenever an activity asks students to count or look at a diagram (e.g. seats, beads, abacus, number line, stones), draw a clean, crisp inline <svg> directly inside that card with exact counts; (7) Story & explanation cards: NEVER write long paragraphs — keep every explanation or story beat to 1-2 short, crisp sentences (or bullets) followed by interactive questions/activities. WRITING ACTIVITIES: use 4-line red/blue ruled handwriting bands (top & bottom 1.5px solid #DC2626 with 2 inner #93C5FD lines) for dictation/sentences instead of plain grey textareas, rounded 32x32px [ ] boxes for short blanks/counts, and dashed rounded boxes (2px dashed #CBD5E1) for drawing. NO <html>/<body>/<script> tags, and NEVER print literal "Scene 1:" / "Scene 2:" labels), "paragraphs": [1-2 concise fallback paragraphs], "rule_callout": str (optional), "practice_items": [list of exercises/activities if present], "tables": [[[str, ...], ...]] (optional)}',
+    "explanation": '{"heading": str (short kid-friendly title e.g. "Listen and tick", "Word fun", "a or an?" — NEVER include "Part X of Y"), "i_can": str (1 short outcome starting after "I can", e.g. "listen and choose the right picture."), "real_life": str (1 short everyday question tying the page habit to real life), "teacher_tip": str (1-2 crisp lines for the footer: read-aloud prompts, dictation words, or parent tip), "illustration_prompt": str (1 concrete, strictly text-free visual scene — NO letters, NO words, NO blackboard writing), "custom_html": str (print-ready workbook HTML using 2-3 balanced white rounded cards per A4 page. EACH top-level card MUST be: <div style="background:#FFFFFF;border-radius:14px;padding:12px 16px;box-shadow:0 3px 12px rgba(15,23,42,0.08);border-left:5.5px solid #COLOR;"><h3>1 Card Title</h3>...</div> with a DIFFERENT accent color per card (#E11D48, #F59E0B, #0D9488, #2563EB, #7C3AED). CRITICAL PRINT RULES: (A) NEVER fill in or reveal answers inside student worksheets! NO "egg - an", NO "I see a bee" when asking students to pick a/an, NO "I saw an dog -> I saw a dog", NO "Answer:", NO "(others take an)". Leave blanks empty so the child solves it. (B) NEVER use <input type="checkbox">, <input type="radio">, or <textarea>! Use these exact CSS classes instead: <span class="wb-chk"></span> (hollow checkbox), <span class="wb-radio"></span> (circle choice), <span class="wb-blank"></span> (solid writing blank), <span class="wb-num-box"></span> (order number box), <div class="write-lines"><span></span><span></span></div> (4-line red/blue handwriting band), <div class="wb-draw-box">Draw</div> (dashed draw box). (C) ACTIVITY -> DESIGN MAP (follow strictly): 1) Listen & Tick / Picture Choice: numbered rows with 👂 icon + dashed rounded picture tiles containing emoji + <span class="wb-chk"></span>; 2) Vowel / Word Picture Grid: <div class="wb-tile-grid"> with 4-6 <div class="wb-tile"> cream tiles (icon on top, <span class="wb-blank"></span> word or word underneath); 3) Read & Answer / Story Beat: <div class="wb-story-box"> (2-3 short large lines left, 1 matching anchor emoji/icon right) + 2 picture-tick questions + 3-picture order row with <span class="wb-num-box"></span> below each; 4) Match Word to Meaning/Picture: <div class="wb-match-row"><div>word •</div><div style="text-align:center;"></div><div>• meaning or icon</div></div> (wide blank middle for pencil lines — NEVER dump "word • ... • meaning" inline); 5) Opposites / Fill Blanks / Fix Mistakes: numbered lines with <span class="wb-blank"></span> or → <span class="wb-blank"></span> (with Help: word bank underneath); 6) Dictation / Sentence Writing: numbered <div class="write-lines"><span></span><span></span></div> bands (NEVER list the dictation answers on the student card — put them ONLY in teacher_tip!); 7) Odd One Out: <div class="wb-odd-strip"> with 4 evenly spaced picture items; 8) Self-Check & Friend/Family Corner: <div class="wb-2col"> with left card = 3 "I can..." rows + 😊 😐 🙁 circles and right card = "Two stars and a wish" or dashed Family corner box. (D) Use EXACT matching Unicode emojis (🥚 raw egg NOT 🍳 fried egg, 🦉 owl NOT 🔍). NEVER duplicate words next to a choice circle. NO <html>/<body>/<script> tags, NO inline font-family.), "paragraphs": [1-2 concise fallback paragraphs], "rule_callout": str (optional), "practice_items": [list of exercises/activities if present], "tables": [[[str, ...], ...]] (optional)}',
     "scientific_diagram": '{"heading": str, "intro": str (1-2 simple sentences), "diagram": {"center": str, "branches": [{"group": str, "items": [{"label": str, "detail": str (1 short sentence)}]}]}, "takeaway": str}',
     "process_diagram": '{"heading": str, "intro": str (1-2 simple sentences), "diagram": {"center": str, "branches": [{"group": str, "items": [{"label": str, "detail": str (1 short sentence)}]}]}, "takeaway": str}',
-    "story": '{"heading": str, "characters": [str], "paragraphs": [4 lively, vivid, well-developed story paragraphs (190-240 words total) covering ONLY this page\'s assigned story scene], "moral": str (1 short sentence)}',
+    "story": '{"heading": str (short title), "characters": [str], "teacher_tip": str (1 short read-aloud note), "dialogue": [3-6 objects: {"speaker": str (character name), "line": str (1 short spoken sentence directly in quotes), "emoji": str (single matching emoji)}], "moral": str (optional 1 short takeaway)}',
     "mcq": '{"heading": str, "instructions": str, "questions": [2-4 objects based on source: {"question": str, "options": [3-4 strings], "correct_index": int, "explanation": str}]}',
     "quiz": '{"heading": str, "instructions": str, "questions": [2-4 objects based on source: {"question": str, "options": [3-4 strings], "correct_index": int, "explanation": str}]}',
     "matching": '{"heading": str, "matching_instructions": str, "left_items": [3-5 strings from source], "right_items": [3-5 strings from source], "answer_mapping": [{"left": str, "right": str}], "coloring_instructions": str}',
@@ -41,11 +41,25 @@ def _normalize_ai_content(pt: PageType, data: Dict[str, Any], spec: OutlinePageS
             data["vocabulary"] = []
 
     if pt == PageType.STORY:
+        dialogue = data.get("dialogue")
+        if not isinstance(dialogue, list) or not dialogue:
+            fallback_txt = str(data.get("story") or data.get("body") or data.get("text") or spec.content_description or "")
+            raw_paras = data.get("paragraphs") if isinstance(data.get("paragraphs"), list) and data.get("paragraphs") else [fallback_txt]
+            parsed_turns: List[Dict[str, str]] = []
+            for idx_p, p in enumerate(raw_paras, start=1):
+                txt = str(p).strip()
+                if not txt:
+                    continue
+                parsed_turns.append({"speaker": f"Line {idx_p}", "line": txt, "emoji": "💬"})
+            data["dialogue"] = parsed_turns
         if not isinstance(data.get("paragraphs"), list) or not data["paragraphs"]:
-            fallback_txt = data.get("story") or data.get("body") or data.get("text") or spec.content_description
-            data["paragraphs"] = [str(fallback_txt)]
-        if not data.get("moral"):
-            data["moral"] = "Every small observation helps us learn something new."
+            data["paragraphs"] = [
+                f'{d.get("speaker", "")}: "{d.get("line", "")}"'.strip(": ")
+                for d in data["dialogue"]
+                if isinstance(d, dict) and str(d.get("line", "")).strip()
+            ]
+        if data.get("moral") is None:
+            data["moral"] = ""
 
     if pt in (PageType.INTRODUCTION, PageType.LEARNING_OBJECTIVES, PageType.PREFACE):
         if not data.get("welcome_text"):
@@ -358,6 +372,20 @@ async def generate_page_content(
         "2. For MCQs, activities, and revision, test and summarize ACTUAL subject concepts accurately.\n"
         "3. Verify all facts and arithmetic; use proper mathematical symbols (≠, ×, ÷, −).\n"
         "4. Preserve any supplied numerical values, formulas, and exercises accurately without alteration.\n"
+        "5. PRINTABLE STUDENT WORKBOOK RULES (reference quality):\n"
+        "   - NEVER print answers inside student exercises (leave blanks empty, NEVER write 'egg - an', 'Answer:', or corrected sentences).\n"
+        "   - Put read-aloud scripts, dictation words, and parent/teacher guidance inside 'teacher_tip' ONLY.\n"
+        "   - Keep titles short, clear, and kid-friendly (NEVER 'Part X of Y').\n"
+        "   - Match every activity to its proper visual layout: picture-tick pairs with .wb-chk, cream .wb-tile-grid tiles, .wb-story-box quotes, .wb-num-box sequencing, .wb-match-row dot matching with wide center gap, .wb-blank fill-ins, .write-lines 4-line ruled handwriting bands, .wb-odd-strip 4-item row, and .wb-2col self-check + friend/family corner.\n"
+        "   - NEVER emit <input>, <textarea>, double bullets, or mismatched emojis (use 🥚 not 🍳 for egg).\n"
+        "   - For illustration_prompt: strictly wordless, NO text, NO letters, NO words on blackboards/signs.\n"
+        "6. STORY / CONVERSATION PAGES: Do NOT write long narrative story paragraphs. Present the scene as short character conversation turns in 'dialogue' (each turn: speaker name + 1 short spoken line + matching emoji).\n"
+        "7. DETERMINISTIC VISUAL SHORTCODES (use instead of hand-coding SVGs — 100% accurate counts & fixed sizes):\n"
+        "   - [[abacus:T:O]] (e.g. [[abacus:6:7]]) or [[abacus:blank:38]] for draw-the-beads.\n"
+        "   - [[numberline:start:end:mark]] (e.g. [[numberline:70:80:72]]).\n"
+        "   - [[hundredchart:start:end:blank1,blank2]] (e.g. [[hundredchart:61:100:63,67,72]]).\n"
+        "   - [[beads:tens:ones]] (e.g. [[beads:4:5]]) for rings of 10 + loose beads.\n"
+        "   - [[wordtrain:item1|item2|item3|item4]] (e.g. [[wordtrain:an orange|a rabbit|a bunch|a goat]]).\n"
         f"For page_type='{spec.page_type.value}', you MUST return valid JSON matching this exact schema:\n{schema_hint}"
     )
     budgets = compute_budgets_for_page_type(
@@ -666,24 +694,29 @@ def _local_page_content(
     if pt == PageType.STORY:
         excerpt = (getattr(spec, "source_excerpt", None) or "").strip()
         if excerpt:
-            paras = [p.strip() for p in excerpt.split("\n\n") if p.strip()]
+            lines = [ln.strip() for ln in excerpt.splitlines() if ln.strip()]
+            turns = [{"speaker": f"Speaker {i}", "line": ln, "emoji": "💬"} for i, ln in enumerate(lines[:6], start=1)]
             return {
                 "heading": spec.title,
                 "characters": analysis.characters or [],
-                "paragraphs": paras or [excerpt],
+                "dialogue": turns,
+                "paragraphs": lines[:6] or [excerpt],
                 "moral": "",
                 "illustration_kind": "story_scene",
             }
-        char = analysis.characters[0] if analysis.characters else "Leo"
+        char_a = analysis.characters[0] if analysis.characters else "Boy"
+        char_b = analysis.characters[1] if len(analysis.characters) > 1 else "Friend"
+        dialogue = [
+            {"speaker": char_a, "line": f"Let us look closely at {topic} today!", "emoji": "😊"},
+            {"speaker": char_b, "line": f"Yes! What do we notice first about {topic}?", "emoji": "🤔"},
+            {"speaker": char_a, "line": "I can say it in one short sentence. Now it is your turn!", "emoji": "💬"},
+        ]
         return {
             "heading": spec.title,
-            "characters": analysis.characters or [char],
-            "paragraphs": [
-                f"{char} loved asking questions about {topic}. Every afternoon, {char} explored outside with a notebook and magnifying glass.",
-                f"One day, {char} noticed how all the pieces of {topic} worked together like a team. By looking closely and taking notes, everything became clear!",
-                f"{char} shared these discoveries with friends at school, turning curiosity into a fun learning adventure.",
-            ],
-            "moral": f"Curiosity and careful observation help us understand {topic} every day!",
+            "characters": [char_a, char_b],
+            "dialogue": dialogue,
+            "paragraphs": [f'{d["speaker"]}: "{d["line"]}"' for d in dialogue],
+            "moral": "",
             "illustration_kind": "story_scene",
         }
 

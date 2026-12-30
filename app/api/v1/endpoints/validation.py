@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from app.core.dependencies import get_storage
 from app.schemas.book import BookStatus, ValidationReport
 from app.services.book.pipeline import _refresh_toc_if_present
-from app.services.illustrator.client import check_bridge_health
 from app.services.qa.preflight import PreflightReport, run_preflight_qa
 from app.services.qa.vision_critic import critique_and_fix_pages
 from app.services.rendering.page_fitter import fit_pages_with_playwright
@@ -22,12 +21,7 @@ async def validate_book(book_id: str, storage: ProjectStorage = Depends(get_stor
     book = storage.get_book(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
-    bridge_status = await check_bridge_health()
-    report = validate_book_project(
-        storage,
-        book,
-        bridge_available=bool(bridge_status.get("bridge_online")),
-    )
+    report = validate_book_project(storage, book)
     if report.passed and book.status == BookStatus.READY:
         book.status = BookStatus.VALIDATED
         storage.update_book(book)

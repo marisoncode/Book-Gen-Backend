@@ -15,7 +15,6 @@ from app.services.storage.base import ProjectStorage
 def validate_book_project(
     storage: ProjectStorage,
     book: BookProject,
-    bridge_available: bool = False,
 ) -> ValidationReport:
     pages = storage.list_pages(book.book_id)
     project_dir = storage.get_project_dir(book.book_id)
@@ -342,19 +341,6 @@ def validate_book_project(
                     recommendation="Review flagged source content directly; original text was preserved unaltered.",
                 )
             )
-
-    if not bridge_available:
-        warnings.append(
-            ValidationIssue(
-                severity="warning",
-                category="export",
-                code="BRIDGE_OFFLINE",
-                message="Local Adobe Illustrator bridge is not currently running.",
-                recommendation="Start illustrator-bridge/bridge.py for native .ai export, or download the SVG package.",
-            )
-        )
-    else:
-        passed_checks.append("Adobe Illustrator local bridge is online and ready.")
 
     report = ValidationReport(
         book_id=book.book_id,

@@ -13,8 +13,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
         "text_color": "#1E293B",
         "muted_text": "#475569",
         "border_style": "rounded_double",
-        "heading_font": "Trebuchet MS",
-        "body_font": "Segoe UI",
+        "heading_font": "Nunito",
+        "body_font": "Nunito",
     },
     "science_lab": {
         "theme_id": "science_lab",
@@ -28,8 +28,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
         "text_color": "#0F172A",
         "muted_text": "#475569",
         "border_style": "simple_thin",
-        "heading_font": "Trebuchet MS",
-        "body_font": "Segoe UI",
+        "heading_font": "Nunito",
+        "body_font": "Nunito",
     },
     "bright_kids": {
         "theme_id": "bright_kids",
@@ -43,8 +43,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
         "text_color": "#1E293B",
         "muted_text": "#64748B",
         "border_style": "storybook_corner",
-        "heading_font": "Trebuchet MS",
-        "body_font": "Segoe UI",
+        "heading_font": "Nunito",
+        "body_font": "Nunito",
     },
     "minimal_edu": {
         "theme_id": "minimal_edu",
@@ -73,8 +73,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
         "text_color": "#0F172A",
         "muted_text": "#475569",
         "border_style": "rounded_double",
-        "heading_font": "Poppins",
-        "body_font": "Segoe UI",
+        "heading_font": "Nunito",
+        "body_font": "Nunito",
     },
     "royal_storybook": {
         "theme_id": "royal_storybook",
@@ -103,8 +103,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
         "text_color": "#1E293B",
         "muted_text": "#475569",
         "border_style": "rounded_double",
-        "heading_font": "Poppins",
-        "body_font": "Segoe UI",
+        "heading_font": "Nunito",
+        "body_font": "Nunito",
     },
     "pastel_play": {
         "theme_id": "pastel_play",
@@ -118,8 +118,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
         "text_color": "#1E293B",
         "muted_text": "#64748B",
         "border_style": "storybook_corner",
-        "heading_font": "Trebuchet MS",
-        "body_font": "Segoe UI",
+        "heading_font": "Nunito",
+        "body_font": "Nunito",
     },
 }
 
@@ -128,56 +128,56 @@ FONTS_LIBRARY: List[Dict[str, str]] = [
         "family": "Poppins",
         "category": "Primary Brand / Geometric Sans",
         "license": "SIL Open Font License 1.1",
-        "illustrator_safe": "Yes (install Poppins TTF/OTF for Illustrator)",
+        "print_safe": "Yes (install Poppins TTF/OTF for local print)",
         "sample": "MI WAY — Multiple Intelligence Way",
     },
     {
         "family": "Fredoka",
         "category": "Friendly Rounded Display / Headings",
         "license": "SIL Open Font License 1.1",
-        "illustrator_safe": "Yes (Google Fonts)",
+        "print_safe": "Yes (Google Fonts)",
         "sample": "Playful & bold chapter titles for kids!",
     },
     {
         "family": "Quicksand",
         "category": "Clean Rounded Sans / Body",
         "license": "SIL Open Font License 1.1",
-        "illustrator_safe": "Yes (Google Fonts)",
+        "print_safe": "Yes (Google Fonts)",
         "sample": "Soft, super-readable text for young learners.",
     },
     {
         "family": "Plus Jakarta Sans",
         "category": "Modern Geometric Sans / Workbooks",
         "license": "SIL Open Font License 1.1",
-        "illustrator_safe": "Yes (Google Fonts)",
+        "print_safe": "Yes (Google Fonts)",
         "sample": "Crisp layout for Math, Science & Abacus.",
     },
     {
         "family": "Merriweather",
         "category": "Classic Editorial Serif / Stories",
         "license": "SIL Open Font License 1.1",
-        "illustrator_safe": "Yes (Google Fonts)",
+        "print_safe": "Yes (Google Fonts)",
         "sample": "Warm, legible reading for storybooks and textbooks.",
     },
     {
-        "family": "Comic Sans MS",
-        "category": "Playful Children's Workbook",
-        "license": "Windows System Font",
-        "illustrator_safe": "Yes",
+        "family": "Nunito",
+        "category": "Primary Rounded Sans (Workbook Default)",
+        "license": "SIL Open Font License 1.1",
+        "print_safe": "Yes (Google Fonts)",
         "sample": "Fun & friendly reading for young learners!",
     },
     {
         "family": "Trebuchet MS",
         "category": "Display / Headings",
         "license": "System / Standard PostScript-compatible",
-        "illustrator_safe": "Yes",
+        "print_safe": "Yes",
         "sample": "Environmental Science for Kids",
     },
     {
         "family": "Georgia",
         "category": "Editorial Serif",
         "license": "System Standard",
-        "illustrator_safe": "Yes",
+        "print_safe": "Yes",
         "sample": "Storybook and chapter narrative.",
     },
 ]
@@ -264,15 +264,15 @@ def get_subject_meta(subject: str) -> Dict[str, Any]:
 
 
 def get_grade_min_body_pt(grade: str, age_group: str = "") -> float:
-    """Returns minimum body font size in pt; Grade 1-2 gets the largest minimum."""
+    """Returns minimum body font size in pt; scaled cleanly for readable A4 print."""
     combined = f"{grade} {age_group}".lower()
     if any(k in combined for k in ("grade 1", "grade 2", "class 1", "class 2", "1-2", "5-7", "6-8", "kindergarten")):
-        return 14.0
-    if any(k in combined for k in ("grade 3", "grade 4", "class 3", "class 4", "3-4", "8-9", "primary")):
-        return 12.5
-    if any(k in combined for k in ("grade 5", "grade 6", "class 5", "class 6", "5-6", "10-12")):
         return 11.5
-    return 10.5
+    if any(k in combined for k in ("grade 3", "grade 4", "class 3", "class 4", "3-4", "8-9", "primary")):
+        return 11.0
+    if any(k in combined for k in ("grade 5", "grade 6", "class 5", "class 6", "5-6", "10-12")):
+        return 10.5
+    return 10.0
 
 
 def resolve_logo_position(book: Any) -> str:
@@ -292,32 +292,32 @@ def resolve_logo_position(book: Any) -> str:
     return corners[zlib.crc32(bid.encode("utf-8")) % len(corners)]
 
 
-def default_typography_dict(grade: str = "Grade 3", heading_font: str = "Poppins", body_font: str = "Segoe UI") -> Dict[str, Any]:
-    """Intelligent default TypographySettings values scaled by grade."""
+def default_typography_dict(grade: str = "Grade 1", heading_font: str = "Nunito", body_font: str = "Nunito") -> Dict[str, Any]:
+    """Default TypographySettings matching the MI WAY reference workbook proportions."""
     body_pt = get_grade_min_body_pt(grade)
     return {
-        "cover_title": {"font_family": heading_font, "font_size": 26.0, "font_weight": "800", "line_height": 1.15, "letter_spacing": -0.01, "text_align": "center", "paragraph_spacing_mm": 3.0},
-        "cover_subtitle": {"font_family": body_font, "font_size": 12.5, "font_weight": "500", "line_height": 1.35, "letter_spacing": 0.0, "text_align": "center", "paragraph_spacing_mm": 3.0},
-        "cover_meta": {"font_family": heading_font, "font_size": 10.5, "font_weight": "700", "line_height": 1.25, "letter_spacing": 0.04, "text_align": "center", "paragraph_spacing_mm": 2.0},
+        "cover_title": {"font_family": heading_font, "font_size": 28.0, "font_weight": "800", "line_height": 1.15, "letter_spacing": -0.01, "text_align": "center", "paragraph_spacing_mm": 3.0},
+        "cover_subtitle": {"font_family": body_font, "font_size": 12.5, "font_weight": "600", "line_height": 1.35, "letter_spacing": 0.0, "text_align": "center", "paragraph_spacing_mm": 3.0},
+        "cover_meta": {"font_family": heading_font, "font_size": 11.0, "font_weight": "700", "line_height": 1.25, "letter_spacing": 0.03, "text_align": "center", "paragraph_spacing_mm": 2.0},
         "cover_author": {"font_family": body_font, "font_size": 10.5, "font_weight": "600", "line_height": 1.3, "letter_spacing": 0.01, "text_align": "center", "paragraph_spacing_mm": 2.0},
-        "chapter_title": {"font_family": heading_font, "font_size": max(18.0, round(body_pt * 1.45, 1)), "font_weight": "700", "line_height": 1.2, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 3.0},
-        "section_heading": {"font_family": heading_font, "font_size": max(13.5, round(body_pt * 1.15, 1)), "font_weight": "700", "line_height": 1.28, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.5},
-        "subheading": {"font_family": heading_font, "font_size": max(12.0, round(body_pt * 1.05, 1)), "font_weight": "600", "line_height": 1.32, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
-        "body": {"font_family": body_font, "font_size": body_pt, "font_weight": "normal", "line_height": 1.62, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 3.5},
-        "paragraph": {"font_family": body_font, "font_size": body_pt, "font_weight": "normal", "line_height": 1.62, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 3.5},
-        "bullet_list": {"font_family": body_font, "font_size": body_pt, "font_weight": "normal", "line_height": 1.55, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
-        "numbered_list": {"font_family": body_font, "font_size": body_pt, "font_weight": "normal", "line_height": 1.55, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
-        "question": {"font_family": heading_font, "font_size": body_pt, "font_weight": "600", "line_height": 1.48, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.5},
-        "answer": {"font_family": body_font, "font_size": max(10.0, body_pt - 0.5), "font_weight": "normal", "line_height": 1.45, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.5},
-        "math_expression": {"font_family": heading_font, "font_size": round(body_pt + 0.5, 1), "font_weight": "600", "line_height": 1.5, "letter_spacing": 0.02, "text_align": "left", "paragraph_spacing_mm": 2.5},
-        "definition": {"font_family": body_font, "font_size": max(10.0, body_pt - 0.5), "font_weight": "normal", "line_height": 1.5, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
-        "activity": {"font_family": body_font, "font_size": max(10.5, body_pt - 0.5), "font_weight": "normal", "line_height": 1.5, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.5},
+        "chapter_title": {"font_family": heading_font, "font_size": 22.0, "font_weight": "800", "line_height": 1.15, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.5},
+        "section_heading": {"font_family": heading_font, "font_size": 13.5, "font_weight": "700", "line_height": 1.25, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
+        "subheading": {"font_family": heading_font, "font_size": 12.0, "font_weight": "700", "line_height": 1.3, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.5},
+        "body": {"font_family": body_font, "font_size": 12.0 if body_pt >= 11.5 else body_pt, "font_weight": "normal", "line_height": 1.48, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.5},
+        "paragraph": {"font_family": body_font, "font_size": 12.0 if body_pt >= 11.5 else body_pt, "font_weight": "normal", "line_height": 1.48, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.5},
+        "bullet_list": {"font_family": body_font, "font_size": body_pt, "font_weight": "normal", "line_height": 1.48, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.8},
+        "numbered_list": {"font_family": body_font, "font_size": body_pt, "font_weight": "normal", "line_height": 1.48, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.8},
+        "question": {"font_family": heading_font, "font_size": body_pt, "font_weight": "600", "line_height": 1.45, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
+        "answer": {"font_family": body_font, "font_size": max(10.0, body_pt - 0.5), "font_weight": "normal", "line_height": 1.42, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.5},
+        "math_expression": {"font_family": heading_font, "font_size": round(body_pt + 0.5, 1), "font_weight": "700", "line_height": 1.45, "letter_spacing": 0.02, "text_align": "left", "paragraph_spacing_mm": 2.0},
+        "definition": {"font_family": body_font, "font_size": max(10.0, body_pt - 0.5), "font_weight": "normal", "line_height": 1.45, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.8},
+        "activity": {"font_family": body_font, "font_size": body_pt, "font_weight": "normal", "line_height": 1.45, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
         "caption": {"font_family": body_font, "font_size": 9.5, "font_weight": "600", "line_height": 1.35, "letter_spacing": 0.01, "text_align": "center", "paragraph_spacing_mm": 1.5},
-        "table": {"font_family": body_font, "font_size": max(10.0, body_pt - 1.0), "font_weight": "normal", "line_height": 1.35, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
-        "header": {"font_family": heading_font, "font_size": 10.0, "font_weight": "600", "line_height": 1.25, "letter_spacing": 0.02, "text_align": "left", "paragraph_spacing_mm": 1.0},
-        "footer": {"font_family": body_font, "font_size": 8.5, "font_weight": "normal", "line_height": 1.25, "letter_spacing": 0.01, "text_align": "left", "paragraph_spacing_mm": 1.0},
-        "page_number": {"font_family": heading_font, "font_size": 9.0, "font_weight": "700", "line_height": 1.2, "letter_spacing": 0.02, "text_align": "center", "paragraph_spacing_mm": 0.0},
-        "toc": {"font_family": body_font, "font_size": body_pt, "font_weight": "600", "line_height": 1.45, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.5},
+        "table": {"font_family": body_font, "font_size": max(10.0, body_pt - 0.5), "font_weight": "normal", "line_height": 1.35, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.8},
+        "header": {"font_family": heading_font, "font_size": 9.5, "font_weight": "700", "line_height": 1.25, "letter_spacing": 0.02, "text_align": "left", "paragraph_spacing_mm": 1.0},
+        "footer": {"font_family": body_font, "font_size": 8.5, "font_weight": "normal", "line_height": 1.35, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 1.0},
+        "page_number": {"font_family": heading_font, "font_size": 9.5, "font_weight": "800", "line_height": 1.2, "letter_spacing": 0.02, "text_align": "center", "paragraph_spacing_mm": 0.0},
+        "toc": {"font_family": body_font, "font_size": body_pt, "font_weight": "600", "line_height": 1.45, "letter_spacing": 0.0, "text_align": "left", "paragraph_spacing_mm": 2.0},
     }
 
 

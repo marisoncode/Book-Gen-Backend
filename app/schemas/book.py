@@ -177,12 +177,12 @@ class BookConfig(BaseModel):
     page_bg_color: str = "#FFFFFF"
     cover_style: str = "modern_bold"
     illustration_style: str = "Friendly educational illustrations"
-    heading_font: str = "Comic Sans MS"
-    heading_font_size: float = 14.0
-    heading_font_weight: str = "bold"
-    body_font: str = "Comic Sans MS"
-    body_font_size: float = 11.0
-    body_font_weight: str = "bold"
+    heading_font: str = "Nunito"
+    heading_font_size: float = 13.5
+    heading_font_weight: str = "700"
+    body_font: str = "Nunito"
+    body_font_size: float = 12.0
+    body_font_weight: str = "normal"
     primary_color: str = "#1B7F5C"
     secondary_color: str = "#F59E0B"
     complexity: str = "age_appropriate"
@@ -197,11 +197,11 @@ class BookConfig(BaseModel):
     border_enabled: bool = True
     text_alignment: str = "left"  # left | center | justify
     layout_preference: str = "auto"
-    activity_number_style: str = "circle"  # square | circle | bold
-    page_number_style: str = "circle"  # square | circle | bold
+    activity_number_style: str = "square"  # square | circle | bold
+    page_number_style: str = "square"  # square | circle | bold
     card_style: str = "left_accent"  # left_accent | full_border | top_bar | soft_tint | dashed
-    title_emoji_size: int = 24
-    emoji_size: int = 20
+    title_emoji_size: int = 30
+    emoji_size: int = 26
     typography: Optional[TypographySettings] = None
     logo: LogoSettings = Field(default_factory=LogoSettings)
 

@@ -9,12 +9,12 @@ from app.services.design.config_loader import get_page_size
 class DesignSettings(BaseModel):
     """Single source of truth for book visual design shared by live preview and PDF export."""
 
-    heading_font: str = "Comic Sans MS"
-    body_font: str = "Comic Sans MS"
+    heading_font: str = "Nunito"
+    body_font: str = "Nunito"
     heading_font_size: float = 24.0
     body_font_size: Optional[float] = None
-    heading_weight: str = "bold"
-    body_weight: str = "bold"
+    heading_weight: str = "800"
+    body_weight: str = "normal"
     primary_color: str = "#1F3A5F"
     secondary_color: str = "#FF8A65"
     border_style: str = "modern_editorial"
@@ -45,17 +45,17 @@ def resolve_design_settings(book: Any, parsed: Any = None) -> DesignSettings:
     heading_font = _pick(
         getattr(cfg, "heading_font", None),
         getattr(spec, "body_font", None),
-        "Comic Sans MS",
+        "Nunito",
     )
     body_font = _pick(
         getattr(cfg, "body_font", None),
         getattr(spec, "body_font", None),
-        "Comic Sans MS",
+        "Nunito",
     )
     heading_font_size = float(_pick(
         getattr(cfg, "heading_font_size", None),
         getattr(spec, "heading_pt", None),
-        24.0,
+        22.0,
     ))
     raw_body_sz = getattr(cfg, "body_font_size", None)
     # For structured scripts, per-page-type font sizes come from LAYOUT NOTE (p.layout.font_pt),

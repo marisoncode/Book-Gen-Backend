@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.core.dependencies import get_storage
 from app.main import app
 from app.services.book.pipeline import run_full_book_generation
-from app.services.illustrator.client import build_svg_package
+from app.services.export.svg_package import build_svg_package
 from app.services.storage.json_storage import LocalJsonProjectStorage
 
 
