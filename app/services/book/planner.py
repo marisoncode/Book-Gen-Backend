@@ -66,6 +66,15 @@ def _is_standalone_heading(block: str) -> bool:
     return s[0].isupper()
 
 
+def _clean_section_label(raw: str) -> str:
+    """Strips internal script-reference markers ('Part 1:', 'Page 3 –', '(Story)', 'Reading Page —') from student-facing labels."""
+    s = (raw or "").strip()
+    s = re.sub(r"^(?:PAGE|PART|SECTION|MODULE)\s+\d+\s*[–—\-:]\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"^Reading\s+Page\s*[–—\-:]\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s*\((?:story|worksheet|activity|dialogue|prompting|notes?|ref(?:erence)?)\)\s*$", "", s, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", s).strip(" –—-:")
+
+
 def split_script_sections(script_text: str) -> List[dict]:
     """
     Splits a multi-story or multi-chapter script into sequential sections:
@@ -95,7 +104,7 @@ def split_script_sections(script_text: str) -> List[dict]:
             body = re.sub(r"^\s*-{3,}\s*$", "\n", cleaned[start:end], flags=re.MULTILINE).strip()
             if not body:
                 continue
-            clean_title = re.sub(r"^PAGE\s+\d+\s*[–\-:]\s*", "", raw_title, flags=re.IGNORECASE).strip()
+            clean_title = _clean_section_label(raw_title) or raw_title
             sections.append(
                 {
                     "story_id": f"story_{len(sections) + 1}",
@@ -290,13 +299,16 @@ def parse_source_to_structured_blocks(
         elif any(k in blk.lower() for k in ("activity:", "exercise:", "try it:", "practice:")):
             b_type = "activity"
 
-        if b_type in ("paragraph", "chapter", "heading") and (
-            len(blk.split()) >= 35
-            or any(k in blk.lower() for k in ("diagram", "shape", "triangle", "planet", "abacus", "river", "experiment", "cell", "circuit"))
-            or any(k in sub_low for k in ("science", "biology", "physics", "chemistry", "abacus", "math", "geography", "english"))
+        low_blk = blk.lower()
+        is_exercise_or_math = any(
+            k in low_blk for k in ("exercise", "practice", "solve", "fill in", "tick", "match", "compare", "skip count", "number line", "hundred chart", "true or false", "answer")
+        ) or bool(_MATH_LINE_RE.search(blk))
+        if b_type in ("paragraph", "chapter") and not is_exercise_or_math and (
+            any(k in low_blk for k in ("diagram", "lifecycle", "cycle", "scene", "story", "forest", "pond", "market", "fair", "garden", "river", "planet", "cell", "circuit", "map"))
+            or (b_type == "paragraph" and len(blk.split()) >= 55)
         ):
-            req_ill = b_type in ("paragraph", "chapter")
-            hint = f"{subject or 'Educational'} illustration for {cur_chapter}: {blk[:120]}"
+            req_ill = True
+            hint = f"Wordless children's scene illustration for {cur_chapter}: {blk[:120]}"
             placement = "left" if (idx % 2 == 0) else "top"
 
         blocks.append(
@@ -594,8 +606,8 @@ async def generate_book_outline(
         target_pages = min(36, max(16 if content_pages >= 10 else 8, content_pages))
         count_instruction = (
             f"Produce a JSON object with a 'pages' array of at least {target_pages} pages "
-            "(Cover, Index, every Part/Chapter, Exercises, and Answer Key) so ALL supplied content, sections, and activities fit cleanly without cramming or omitting later parts. "
-            "NEVER invent extra repeated QUICK REVISION filler pages."
+            "(Cover, Index, every Part/Chapter, Exercises, Challenge, and Project if present) so ALL supplied content, sections, and activities fit cleanly without cramming or omitting later parts. "
+            "NEVER invent extra repeated QUICK REVISION filler pages or Answer Key pages unless explicitly requested."
         )
     else:
         target_pages = requested_pages
@@ -611,7 +623,10 @@ async def generate_book_outline(
         "requires_diagram (bool), activity_type (string or null), "
         "preferred_layout (one of: hero_top, split_2col, text_focus, activity_grid — chosen using content type, word/paragraph density, illustration count/aspect, exercises, and available page height). "
         "Include table_of_contents and back_cover when page count >= 6. "
-        "CRITICAL STORY & SECTION RULE: If the script contains multiple stories or sections, assign consecutive pages to Section/Story 1 FIRST (all using the exact same 'chapter' name and 'story_id'), then consecutive pages to Section/Story 2 next, in chronological narrative order. NEVER summarize all stories together on every page, and NEVER invent essay topics like 'Character analysis' or 'Symbolism'. "
+        "SELECTIVE VISUAL PLACEMENT RULE (CRITICAL): Set requires_illustration=true ONLY on cover, introduction, story, coloring, or pages whose main teaching focus is a real-world wordless scene! "
+        "Set requires_illustration=false on activity worksheets, drills, tables, multilingual word lists, abacus/place-value practice, number lines, skip counting, and comparison exercises (those use crisp vector SVG widgets and emoji tiles instead of AI raster images). "
+        "Set requires_diagram=true ONLY when the page teaches a concept map, cycle, labeled parts, or process diagram. "
+        "CRITICAL STORY & SECTION RULE: If the script contains multiple stories or sections, assign consecutive pages to Section/Story 1 FIRST (all using the exact same clean 'chapter' name and 'story_id'), then consecutive pages to Section/Story 2 next, in chronological narrative order. NEVER include script-reference prefixes like 'Part 1:', 'Part 2:', 'Section 3:', '(Story)', '(Worksheet)', or 'Reading Page —' in student-facing 'chapter' or 'title' fields (use clean labels like 'My Pet Animal', 'Words to Learn', 'Exercises'). NEVER summarize all stories together on every page, and NEVER invent essay topics like 'Character analysis' or 'Symbolism'. "
         "CRITICAL: Create ONLY what is explicitly asked in the user's supplied script/prompt — nothing extra. "
         "Follow the EXACT sections, order, concepts, and activities in the script/prompt. "
         "Do NOT invent or add unrequested pages (NEVER add scientific_diagram, process_diagram, answer_key, revision, story, mcq, coloring, matching, "

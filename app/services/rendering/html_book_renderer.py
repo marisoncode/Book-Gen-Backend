@@ -17,6 +17,15 @@ from app.services.design.themes import (
 from app.services.design.border_generator import build_border_inner_svg, get_border_safe_padding_mm
 
 
+def _clean_student_label(val: Any) -> str:
+    """Removes internal script-reference markers ('Part 1:', 'Unit 1:', '(Story)', 'Reading Page —') from student-facing UI."""
+    s = str(val or "").strip()
+    s = re.sub(r"^(?:PAGE|PART|SECTION|MODULE)\s+\d+\s*[–—\-:]\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"^Reading\s+Page\s*[–—\-:]\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s*\((?:story|worksheet|activity|dialogue|prompting|notes?|ref(?:erence)?)\)\s*$", "", s, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", s).strip(" –—-:")
+
+
 def _esc(val: Any) -> str:
     txt = str(val or "")
     # Strip raw Markdown wrappers so **bold**, *italic*, ## headings, \_\_\_ never leak onto PDF pages
@@ -113,7 +122,9 @@ def _render_block_html(
         return f'<div class="accent-section">{lbl}<ol class="clean-list">{lis}</ol></div>'
 
     if bt == BlockType.IMAGE_SLOT:
-        bpx = 350 if (block.data or {}).get("is_cover") else 285
+        if not allow_image:
+            return ""
+        bpx = 350 if (block.data or {}).get("is_cover") else 260
         media = _render_image_block(block, project_dir, base_px=bpx)
         if not media:
             return ""
@@ -137,7 +148,7 @@ def _render_block_html(
         ):
             rows.append(
                 f'<div class="toc-row"><span class="toc-num">{i:02d}</span>'
-                f'<span class="toc-title">{_esc(g_title)}</span>'
+                f'<span class="toc-title">{_esc(_clean_student_label(g_title) or g_title)}</span>'
                 f'<span class="toc-dots"></span>'
                 f'<span class="toc-page">{_esc(prange)}</span></div>'
             )
@@ -413,8 +424,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     safe_left = safe_pad["left"] + b
     cover_pad = get_border_safe_padding_mm(
         border_style_name,
-        logo_position=logo_pos,
-        logo_enabled=bool(logo_enabled and getattr(logo_cfg, "show_on_cover", True)),
+        logo_position=None,
+        logo_enabled=False,
     )
     border_inner, bw, bh = build_border_inner_svg(book)
     border_bg_css = ""
@@ -444,6 +455,64 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
             )
             border_bg_even_css = f'background-image: url("data:image/svg+xml;base64,{svg_b64}");'
 
+    subj_low = (book.config.subject or "").strip().lower()
+    is_language_subj = any(k in subj_low for k in ("english", "grammar", "phonics", "handwriting", "tamil", "hindi", "lang", "literacy", "reading", "writing"))
+    is_math_subj = any(k in subj_low for k in ("math", "abacus", "arith", "algebra", "geom", "number", "calc"))
+    if is_language_subj:
+        write_lines_css = """
+    .write-lines {
+      margin-top: 2mm;
+      display: flex;
+      flex-direction: column;
+      gap: 2.2mm;
+      border-top: 1.5px solid #DC2626;
+      border-bottom: 1.5px solid #DC2626;
+      padding: 2mm 0;
+    }
+    .write-lines span {
+      display: block;
+      height: 0;
+      border-bottom: 1px dashed #93C5FD;
+    }"""
+    elif is_math_subj:
+        write_lines_css = """
+    .write-lines {
+      margin-top: 1.5mm;
+      height: 12mm;
+      border: 1px solid #94A3B8;
+      border-radius: 6px;
+      background-color: #F8FAFC;
+      background-image:
+        linear-gradient(to right, #BFDBFE 1px, transparent 1px),
+        linear-gradient(to bottom, #BFDBFE 1px, transparent 1px);
+      background-size: 6mm 6mm;
+      padding: 0;
+    }
+    .write-lines + .write-lines {
+      margin-top: 0;
+      border-top: none;
+      border-top-left-radius: 0;
+      border-top-right-radius: 0;
+      border-bottom-left-radius: 6px;
+      border-bottom-right-radius: 6px;
+    }
+    .write-lines span {
+      display: none;
+    }"""
+    else:
+        write_lines_css = """
+    .write-lines {
+      margin-top: 2mm;
+      display: flex;
+      flex-direction: column;
+      gap: 4.5mm;
+      padding: 2.5mm 0 1mm 0;
+    }
+    .write-lines span {
+      display: block;
+      height: 0;
+      border-bottom: 1.2px solid #94A3B8;
+    }"""
     header_css = (
         f"padding: 2mm 0 3mm 0; border-bottom: 2px solid {primary}; margin-bottom: {sec_gap}mm;"
         if header_style == "minimal_line"
@@ -647,23 +716,39 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       display: flex;
       align-items: center;
       pointer-events: none;
-      max-height: {float(getattr(logo_cfg, "height_mm", 10.5) if logo_cfg else 10.5):g}mm;
-      max-width: 34mm;
-      background: rgba(255, 255, 255, 0.92);
+      max-height: {min(10.0, float(getattr(logo_cfg, "height_mm", 9.0) if logo_cfg else 9.0)):g}mm;
+      max-width: 30mm;
+      background: rgba(255, 255, 255, 0.94);
       border-radius: 4px;
-      padding: 0.8mm 1.5mm;
+      padding: 0.6mm 1.2mm;
     }}
     .academy-logo img {{
-      height: {float(getattr(logo_cfg, "height_mm", 10.5) if logo_cfg else 10.5):g}mm;
+      height: {min(9.0, float(getattr(logo_cfg, "height_mm", 9.0) if logo_cfg else 9.0)):g}mm;
       width: auto;
-      max-width: 31mm;
+      max-width: 28mm;
       object-fit: contain;
       display: block;
     }}
-    .academy-logo.pos-top_left {{ top: {13.5 + b:g}mm; left: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
-    .academy-logo.pos-top_right {{ top: {13.5 + b:g}mm; right: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
-    .academy-logo.pos-bottom_left {{ bottom: {13.0 + b:g}mm; left: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
-    .academy-logo.pos-bottom_right {{ bottom: {13.0 + b:g}mm; right: {14.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .academy-logo.pos-top_left {{ top: {10.5 + b:g}mm; left: {13.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .academy-logo.pos-top_right {{ top: {10.5 + b:g}mm; right: {13.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .academy-logo.pos-bottom_left {{ bottom: {10.0 + b:g}mm; left: {13.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .academy-logo.pos-bottom_right {{ bottom: {10.0 + b:g}mm; right: {13.5 + b:g}mm; transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm); }}
+    .footer-logo {{
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding-left: 3mm;
+      border-left: 1px solid #CBD5E1;
+      {f'transform: translate({float(getattr(logo_cfg, "offset_x_mm", 0.0) if logo_cfg else 0.0):g}mm, {float(getattr(logo_cfg, "offset_y_mm", 0.0) if logo_cfg else 0.0):g}mm);' if getattr(logo_cfg, "mode", "auto") == "manual" else ""}
+    }}
+    .footer-logo img {{
+      height: {min(8.8, float(getattr(logo_cfg, "height_mm", 8.8) if logo_cfg else 8.8)):g}mm;
+      width: auto;
+      max-width: 26mm;
+      object-fit: contain;
+      display: block;
+    }}
     .book-page-inner {{
       display: flex;
       flex-direction: column;
@@ -1222,20 +1307,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       color: #94A3B8;
       font-weight: 600;
     }}
-    .write-lines {{
-      margin-top: 2mm;
-      display: flex;
-      flex-direction: column;
-      gap: 2.2mm;
-      border-top: 1.5px solid #DC2626;
-      border-bottom: 1.5px solid #DC2626;
-      padding: 2mm 0;
-    }}
-    .write-lines span {{
-      display: block;
-      height: 0;
-      border-bottom: 1px dashed #93C5FD;
-    }}
+    {write_lines_css}
     .check-row {{
       margin-top: 1.8mm;
       display: flex;
@@ -1345,14 +1417,85 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     .wb-story-box {{
       background: #FEF6EE;
       border-radius: 12px;
-      padding: 3.5mm 4.5mm;
+      padding: 3mm 4.5mm;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 4mm;
-      font-size: 13pt;
-      line-height: 1.55;
+      margin-bottom: 2mm;
+      font-size: 12.5pt;
+      line-height: 1.5;
       color: #1E1B4B;
+    }}
+    .wb-story-text {{
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+    }}
+    .wb-story-icon {{
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }}
+    .wb-order-row {{
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-evenly;
+      align-items: center;
+      gap: 3mm;
+      margin-top: 2mm;
+    }}
+    .wb-order-tile {{
+      background: #FEF7E6;
+      border: 1.2px solid #FDE68A;
+      border-radius: 12px;
+      padding: 2.5mm 4mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2mm;
+      min-width: 22mm;
+    }}
+    .wb-order-tile img.fluent-emoji {{
+      height: 36px;
+      width: 36px;
+      margin: 0;
+    }}
+    .wb-blank-grid {{
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2.2mm 4mm;
+      margin-top: 1.5mm;
+    }}
+    .wb-blank-item {{
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      padding: 1.6mm 2.8mm;
+      background: #FEF9F2;
+      border-radius: 9px;
+      border: 1px solid #FDE68A;
+    }}
+    .wb-item-num {{
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      background: {primary};
+      color: {_contrast_text(primary)};
+      font-size: 8.5pt;
+      font-weight: 800;
+      flex-shrink: 0;
+      margin-right: 1px;
+    }}
+    .wb-listen-row {{
+      display: flex;
+      align-items: center;
+      gap: 2mm;
+      margin: 1.5mm 0;
     }}
     .wb-tile-grid {{
       display: grid;
@@ -1387,6 +1530,21 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       gap: 3mm;
       text-align: center;
       align-items: center;
+    }}
+    .wb-odd-strip.wb-odd-inline {{
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: space-evenly;
+      align-items: center;
+      gap: 2mm;
+    }}
+    .wb-odd-token {{
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13pt;
+      color: #1E1B4B;
     }}
     .wb-2col {{
       display: grid;
@@ -1451,16 +1609,31 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       margin-bottom: 1.4mm;
       color: #1E293B;
     }}
-    .ai-custom-page ul,
+    .ai-custom-page ul {{
+      list-style-type: disc;
+      list-style-position: outside;
+      margin: 1.2mm 0 1.8mm 0;
+      padding-left: 6mm;
+    }}
     .ai-custom-page ol {{
-      margin: 1mm 0 1.5mm 0;
-      padding-left: 5mm;
+      list-style-type: decimal;
+      list-style-position: outside;
+      margin: 1.2mm 0 1.8mm 0;
+      padding-left: 6mm;
+    }}
+    .ai-custom-page li {{
+      display: list-item;
+    }}
+    .ai-custom-page li::marker {{
+      font-weight: 800;
+      color: {primary};
     }}
     .ai-custom-page ul[style*="list-style:none"],
     .ai-custom-page ul[style*="list-style: none"],
     .ai-custom-page ol[style*="list-style:none"],
     .ai-custom-page ol[style*="list-style-type:none"],
     .ai-custom-page ol[style*="list-style-type: none"] {{
+      list-style-type: none;
       padding-left: 0;
     }}
     .ai-custom-page small,
@@ -1470,9 +1643,9 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       color: #475569;
     }}
     .ai-custom-page .write-lines {{
-      margin: 2.2mm 0;
-      gap: 2.6mm;
-      padding: 2.2mm 0;
+      margin: {"1.5mm 0" if is_language_subj else ("0" if is_math_subj else "1.8mm 0")};
+      gap: {"2.6mm" if is_language_subj else "4.5mm"};
+      padding: {"2.2mm 0" if is_language_subj else ("0" if is_math_subj else "2mm 0 1mm 0")};
     }}
     .ai-custom-page table {{
       width: 100%;
@@ -1751,14 +1924,15 @@ def _render_single_page_inner(
     logo_enabled = bool(getattr(logo_cfg, "enabled", True))
     logo_pos = resolve_logo_position(book)
     logo_uri = _load_academy_logo_data_uri(book, project_dir) if logo_enabled else ""
-    cover_logo_html = (
-        f'<div class="academy-logo pos-{_esc(logo_pos)}"><img src="{logo_uri}" alt="Academy Logo" /></div>'
-        if (logo_enabled and getattr(logo_cfg, "show_on_cover", True) and logo_uri)
-        else ""
-    )
+    show_logo_interior = bool(logo_enabled and getattr(logo_cfg, "show_on_interior", True) and logo_uri)
     interior_logo_html = (
         f'<div class="academy-logo pos-{_esc(logo_pos)}"><img src="{logo_uri}" alt="Academy Logo" /></div>'
-        if (logo_enabled and getattr(logo_cfg, "show_on_interior", True) and logo_uri)
+        if (show_logo_interior and logo_pos != "footer")
+        else ""
+    )
+    footer_logo_html = (
+        f'<div class="footer-logo"><img src="{logo_uri}" alt="MI WAY Logo" /></div>'
+        if (show_logo_interior and logo_pos == "footer")
         else ""
     )
 
@@ -1824,8 +1998,13 @@ def _render_single_page_inner(
         </section>
         """
 
-    chapter_label = _esc((migrated.chapter or ("Back Matter" if tpl == "back_cover" else "Lesson")).upper())
-    page_heading = _esc((migrated.content_data or {}).get("heading") or migrated.title)
+    _raw_chapter_clean = _clean_student_label(migrated.chapter or ("Back Matter" if tpl == "back_cover" else "Lesson"))
+    chapter_label = _esc((_raw_chapter_clean or "Lesson").upper())
+    _raw_heading = _clean_student_label((migrated.content_data or {}).get("heading") or migrated.title)
+    if tpl == "toc" or migrated.page_type == PageType.TABLE_OF_CONTENTS:
+        if not any(k in _raw_heading.lower() for k in ("content", "inside", "index")):
+            _raw_heading = "What's Inside?"
+    page_heading = _esc(_raw_heading or migrated.title)
     pg_num_raw = migrated.display_page_number
     if pg_num_raw is None:
         pg_num_raw = "" if migrated.page_type in (PageType.COVER, PageType.TABLE_OF_CONTENTS) else str(migrated.page_number)
@@ -1882,6 +2061,8 @@ def _render_single_page_inner(
             subject=book.config.subject,
             primary=primary,
             secondary=secondary,
+            strip_style=getattr(book.config, "header_strip_style", "auto") or "auto",
+            book_id=book.book_id or "",
         )
         if _is_lesson_hdr else ""
     )
@@ -1925,8 +2106,8 @@ def _render_single_page_inner(
         if (footer_note_raw and tpl not in ("cover", "toc", "back_cover")) else ""
     )
     _unit_footer_txt = _esc(book.config.title) + (
-        f" &nbsp;·&nbsp; {_esc(migrated.chapter)}"
-        if (migrated.chapter and str(migrated.chapter).strip().lower() not in ("none", "lesson")) else ""
+        f" &nbsp;·&nbsp; {_esc(_raw_chapter_clean)}"
+        if (_raw_chapter_clean and _raw_chapter_clean.strip().lower() not in ("none", "lesson")) else ""
     )
     _real_life_txt = str((migrated.content_data or {}).get("real_life") or "").strip()
     _habit_strip_html = ""
@@ -1941,6 +2122,13 @@ def _render_single_page_inner(
             ("H7", "Balance feels best", "#1D4ED8"),
         ]
         _hc, _hl, _hclr = _h_list[max(0, (migrated.page_number or 1) - 1) % len(_h_list)]
+        _h_faces = (
+            '<span style="display:inline-flex;align-items:center;gap:1.5mm;vertical-align:middle;">'
+            '<svg width="11" height="11" viewBox="0 0 16 16" aria-label="happy"><circle cx="8" cy="8" r="7" fill="#FEF08A" stroke="#1E1B4B" stroke-width="1.3"/><circle cx="5.7" cy="6.3" r="0.9" fill="#1E1B4B"/><circle cx="10.3" cy="6.3" r="0.9" fill="#1E1B4B"/><path d="M4.8 9.8 Q8 12.6 11.2 9.8" fill="none" stroke="#1E1B4B" stroke-width="1.3" stroke-linecap="round"/></svg>'
+            '<svg width="11" height="11" viewBox="0 0 16 16" aria-label="okay"><circle cx="8" cy="8" r="7" fill="#E2E8F0" stroke="#1E1B4B" stroke-width="1.3"/><circle cx="5.7" cy="6.3" r="0.9" fill="#1E1B4B"/><circle cx="10.3" cy="6.3" r="0.9" fill="#1E1B4B"/><line x1="5.2" y1="10.3" x2="10.8" y2="10.3" stroke="#1E1B4B" stroke-width="1.3" stroke-linecap="round"/></svg>'
+            '<svg width="11" height="11" viewBox="0 0 16 16" aria-label="sad"><circle cx="8" cy="8" r="7" fill="#FECACA" stroke="#1E1B4B" stroke-width="1.3"/><circle cx="5.7" cy="6.3" r="0.9" fill="#1E1B4B"/><circle cx="10.3" cy="6.3" r="0.9" fill="#1E1B4B"/><path d="M5 11.3 Q8 8.8 11 11.3" fill="none" stroke="#1E1B4B" stroke-width="1.3" stroke-linecap="round"/></svg>'
+            '</span>'
+        )
         _habit_strip_html = (
             f'<div style="display:flex;align-items:center;justify-content:space-between;gap:2.5mm;'
             f'border:1.2px solid #1E1B4B;border-radius:999px;background:#FFFFFF;padding:1.1mm 3mm;margin-bottom:1.2mm;">'
@@ -1952,25 +2140,32 @@ def _render_single_page_inner(
             f'border-radius:999px;white-space:nowrap;">Real life</span>'
             f'<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{_esc(_real_life_txt)}</span>'
             f'</div>'
-            f'<span style="font-size:7pt;font-weight:700;color:#475569;white-space:nowrap;flex-shrink:0;">How did I do? &nbsp;☺ &nbsp;😐 &nbsp;☹</span>'
+            f'<span style="display:inline-flex;align-items:center;gap:1.8mm;font-size:7pt;font-weight:700;color:#475569;white-space:nowrap;flex-shrink:0;">How did I do? {_h_faces}</span>'
             f'</div>'
         )
     if tpl in ("cover", "toc", "back_cover"):
+        _toc_logo_html = (
+            f'<div style="display:inline-flex;align-items:center;padding-right:3mm;border-right:1px solid #CBD5E1;margin-right:3mm;">'
+            f'<img src="{logo_uri}" alt="MI WAY Logo" style="height:8.2mm;width:auto;max-width:25mm;object-fit:contain;display:block;" /></div>'
+            if (show_logo_interior and logo_pos == "footer")
+            else ""
+        )
         footer_html = f"""
     <footer class="page-footer">
-      <span style="font-size:8pt;color:#64748B;">{_unit_footer_txt}</span>
+      <div style="display:flex;align-items:center;min-width:0;">{_toc_logo_html}<span style="font-size:8pt;color:#64748B;">{_unit_footer_txt}</span></div>
       {badge_html}
     </footer>
     """
     else:
         footer_html = f"""
-    <footer class="page-footer" style="flex-direction:column;align-items:stretch;gap:1.5mm;border-top:2px solid #1E1B4B;padding-top:2.2mm;margin-top:2.5mm;">
+    <footer class="page-footer" style="flex-direction:column;align-items:stretch;gap:1.3mm;border-top:2px solid #1E1B4B;padding-top:2mm;margin-top:2mm;">
       {_habit_strip_html}
       <div style="display:flex;align-items:center;gap:3mm;width:100%;">
         {badge_html}
         <div style="flex:1;min-width:0;">{footer_note_html}</div>
+        {footer_logo_html}
       </div>
-      <div style="text-align:center;font-size:7.2pt;color:#94A3B8;letter-spacing:0.02em;">{_unit_footer_txt}</div>
+      <div style="text-align:center;font-size:7pt;color:#94A3B8;letter-spacing:0.02em;">{_unit_footer_txt}</div>
     </footer>
     """
 
@@ -1978,10 +2173,23 @@ def _render_single_page_inner(
     aside_blocks = [b for b in migrated.blocks if b.slot == "aside"]
     main_blocks = [b for b in migrated.blocks if b.slot not in ("header", "aside", "footer")]
     footer_blocks = [b for b in migrated.blocks if b.slot == "footer"]
+    _page_has_diagram = any(
+        b.block_type == BlockType.IMAGE_SLOT and (b.svg_markup or (b.asset_path and "diagrams/" in str(b.asset_path)))
+        for b in aside_blocks
+    )
+    _page_visual_type = str((migrated.content_data or {}).get("visual_type") or "").strip().lower()
+    _page_ill_place = str((migrated.content_data or {}).get("illustration_placement") or "top").strip().lower()
+    _allow_aside_img = bool(
+        tpl in ("cover", "story", "introduction", "coloring")
+        or migrated.page_type in (PageType.COVER, PageType.STORY, PageType.INTRODUCTION, PageType.COLORING, PageType.SCIENTIFIC_DIAGRAM, PageType.PROCESS_DIAGRAM)
+        or _page_has_diagram
+        or _page_visual_type in ("scene_illustration", "diagram")
+    )
 
-    def _join(blks: List[ContentBlock]) -> str:
+    def _join(blks: List[ContentBlock], *, force_allow_img: Optional[bool] = None) -> str:
+        allow_flag = _allow_aside_img if force_allow_img is None else force_allow_img
         return "".join(
-            _render_block_html(b, book, all_pages, project_dir, primary, secondary, surface, allow_image=(tpl == "cover"))
+            _render_block_html(b, book, all_pages, project_dir, primary, secondary, surface, allow_image=allow_flag)
             for b in blks
         )
 
@@ -2132,17 +2340,37 @@ def _render_single_page_inner(
                 emoji_size_px=emoji_px,
             )
             layout_cls = "layout-text-focus"
-            story_img_html = f'<div class="slot-hero" style="max-height:76mm;display:flex;justify-content:center;align-items:center;">{aside_html}</div>' if aside_html.strip() else ""
+            story_img_html = f'<div class="slot-hero" style="max-height:74mm;display:flex;justify-content:center;align-items:center;">{aside_html}</div>' if aside_html.strip() else ""
             body_html_content = f"{story_img_html}{convo_block_html}"
         else:
             body_html_content = "".join(body_sections)
     elif custom_html_raw and tpl not in ("cover", "toc", "back_cover"):
         safe_custom_html = _upgrade_activity_html(custom_html_raw, primary=primary, secondary=secondary)
+        # Allow the AI to place a relevant diagram or scene visual right inside a card with [[image]]
+        _inline_img_html = ""
+        if aside_blocks and ("[[image]]" in safe_custom_html or _page_has_diagram or (_page_visual_type == "scene_illustration" and _page_ill_place == "top")):
+            _compact_media = "".join(
+                _render_image_block(b, project_dir, base_px=210)
+                for b in aside_blocks
+                if b.block_type == BlockType.IMAGE_SLOT
+            )
+            if _compact_media:
+                _inline_img_html = (
+                    f'<div style="display:flex;justify-content:center;align-items:center;max-height:60mm;overflow:hidden;margin:1mm auto 2mm;">'
+                    f'{_compact_media}</div>'
+                )
+        if "[[image]]" in safe_custom_html:
+            safe_custom_html = safe_custom_html.replace("[[image]]", _inline_img_html)
+            _top_visual_html = ""
+        elif _inline_img_html and (_page_has_diagram or (_page_visual_type == "scene_illustration" and _page_ill_place == "top")):
+            _top_visual_html = _inline_img_html
+        else:
+            _top_visual_html = ""
         emoji_px = max(22, int(getattr(book.config, "emoji_size", 26) or 26))
         safe_custom_html = _replace_emojis_with_fluent_3d(safe_custom_html, emoji_size_px=emoji_px)
         # Always give AI-designed custom_html the full 100% page width, with direct card children for flex gap
         layout_cls = "layout-text-focus"
-        body_html_content = f'<div class="ai-custom-page">{safe_custom_html}</div>'
+        body_html_content = f'<div class="ai-custom-page">{_top_visual_html}{safe_custom_html}</div>'
     else:
         body_html_content = "".join(body_sections)
 
@@ -2240,18 +2468,46 @@ def _replace_emojis_with_fluent_3d(html: str, emoji_size_px: int = 24) -> str:
     return _EMOJI_RE.sub(_sub, html)
 
 
+_FRIENDLY_AVATAR_RANGES = (
+    (0x1F600, 0x1F64F),  # Emoticons / faces
+    (0x1F466, 0x1F478),  # People (boy, girl, man, woman, etc.)
+    (0x1F9D1, 0x1F9DD),  # Inclusive people / kids
+    (0x1F400, 0x1F43F),  # Animals
+    (0x1F980, 0x1F9AE),  # More animals
+    (0x1F910, 0x1F92F),  # Expressive faces
+)
+_FALLBACK_SPEAKER_AVATARS = ("👧", "👦", "🧒", "👩", "👨", "🙂")
+
+
+def _safe_avatar_emoji(raw_emoji: str, speaker: str, speaker_map: Dict[str, str]) -> str:
+    """Keeps one consistent friendly face/person/animal emoji per speaker, replacing random symbols (1234, +, 🎉)."""
+    key = (speaker or "speaker").strip().lower()
+    if key in speaker_map:
+        return speaker_map[key]
+    em = (raw_emoji or "").strip()
+    if em:
+        cp = ord(em[0])
+        if any(lo <= cp <= hi for lo, hi in _FRIENDLY_AVATAR_RANGES):
+            speaker_map[key] = em
+            return em
+    speaker_map[key] = _FALLBACK_SPEAKER_AVATARS[len(speaker_map) % len(_FALLBACK_SPEAKER_AVATARS)]
+    return speaker_map[key]
+
+
 def _extract_conversation_turns(page: PageData, migrated: PageData) -> List[Dict[str, str]]:
     """Returns character conversation turns (speaker + spoken line + emoji) for story pages, avoiding paragraph walls."""
     cd = getattr(page, "content_data", None) or {}
+    speaker_map: Dict[str, str] = {}
     raw_dialogue = cd.get("dialogue")
     if isinstance(raw_dialogue, list) and raw_dialogue:
         out: List[Dict[str, str]] = []
         for idx, d in enumerate(raw_dialogue, start=1):
             if isinstance(d, dict) and str(d.get("line", "")).strip():
+                sp = str(d.get("speaker") or f"Speaker {idx}").strip()
                 out.append({
-                    "speaker": str(d.get("speaker") or f"Speaker {idx}").strip(),
+                    "speaker": sp,
                     "line": str(d.get("line")).strip().strip('"\u201c\u201d'),
-                    "emoji": str(d.get("emoji") or "💬").strip(),
+                    "emoji": _safe_avatar_emoji(str(d.get("emoji") or ""), sp, speaker_map),
                 })
         if out:
             return out
@@ -2392,6 +2648,125 @@ def _upgrade_activity_html(raw_html: str, primary: str = "#1B7F5C", secondary: s
         return f'<td{attrs}><span class="wb-radio"></span></td>'
 
     out = re.sub(r"<td\b([^>]*)>\s*</td>", _fill_empty_td, out, flags=re.IGNORECASE)
+
+    # 8. Label bare paired checkboxes inside "True or False" cards so choices are never unlabeled (☐ ☐ -> ☐ True  ☐ False)
+    def _label_true_false_card(m: re.Match) -> str:
+        block = m.group(0)
+        if re.search(r"true\s+or\s+false", block, flags=re.IGNORECASE) and not re.search(
+            r'wb-chk"[^>]*>\s*</span>\s*true\b', block, flags=re.IGNORECASE
+        ):
+            block = re.sub(
+                r'<span\s+class="wb-chk">\s*</span>\s*<span\s+class="wb-chk">\s*</span>',
+                '<span class="wb-choice" style="margin-left:8px;"><span class="wb-chk"></span> True</span>'
+                '<span class="wb-choice" style="margin-left:6px;"><span class="wb-chk"></span> False</span>',
+                block,
+                flags=re.IGNORECASE,
+            )
+        return block
+
+    out = re.sub(
+        r"<div\b[^>]*border-left[^>]*>.*?</div>",
+        _label_true_false_card,
+        out,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 9. Keep raw mixed text/emoji inside .wb-odd-strip (e.g. "2 🐸 4 🐸 6 🐸 8 🐸 10") on one balanced horizontal row
+    def _fix_inline_odd_strip(m: re.Match) -> str:
+        cls_attr = m.group(1)
+        inner = m.group(2).strip()
+        if "<div" in inner.lower() or "<span" in inner.lower() or "<label" in inner.lower():
+            return m.group(0)
+        tokens = [t for t in inner.split() if t]
+        if len(tokens) < 2:
+            return m.group(0)
+        wrapped = "".join(f'<span class="wb-odd-token">{t}</span>' for t in tokens)
+        return f'<div class="{cls_attr} wb-odd-inline">{wrapped}</div>'
+
+    out = re.sub(
+        r'<div\s+class="([^"]*\bwb-odd-strip\b[^"]*)"\s*>(.*?)</div>',
+        _fix_inline_odd_strip,
+        out,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 10. Fix .wb-story-box flex-stretching: wrap text+blanks in .wb-story-text and anchor trailing emoji right
+    def _fix_story_box(m: re.Match) -> str:
+        inner = m.group(1).strip()
+        if "wb-story-text" in inner:
+            return m.group(0)
+        em_tail = re.search(r"([\U0001F300-\U0001FAFF\u2600-\u27BF]+)\s*$", inner)
+        if em_tail:
+            txt = inner[: em_tail.start()].strip()
+            ico = em_tail.group(1)
+            return f'<div class="wb-story-box"><span class="wb-story-text">{txt}</span><span class="wb-story-icon">{ico}</span></div>'
+        return f'<div class="wb-story-box"><span class="wb-story-text">{inner}</span></div>'
+
+    out = re.sub(
+        r'<div\s+class="wb-story-box"\s*>(.*?)</div>',
+        _fix_story_box,
+        out,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 11. Upgrade inline picture-order rows: <p><span class="wb-num-box"></span> 🐇 <span class="wb-num-box"></span> 🐐</p>
+    def _fix_order_row(m: re.Match) -> str:
+        inner = m.group(1).strip()
+        if inner.count("wb-num-box") < 2:
+            return m.group(0)
+        pieces = re.split(r'(<span\s+class="wb-num-box">\s*</span>)', inner, flags=re.IGNORECASE)
+        tiles: List[str] = []
+        i = 0
+        while i < len(pieces):
+            if re.fullmatch(r'<span\s+class="wb-num-box">\s*</span>', pieces[i], flags=re.IGNORECASE):
+                label = pieces[i + 1].strip() if i + 1 < len(pieces) else ""
+                if label:
+                    tiles.append(f'<div class="wb-order-tile"><div>{label}</div><span class="wb-num-box"></span></div>')
+                i += 2
+            else:
+                i += 1
+        if len(tiles) >= 2:
+            return f'<div class="wb-order-row">{"".join(tiles)}</div>'
+        return m.group(0)
+
+    out = re.sub(r"<p\b[^>]*>((?:(?!<p\b).)*wb-num-box.*)</p>", _fix_order_row, out, flags=re.IGNORECASE | re.DOTALL)
+
+    # 12. Auto-number bare repeated <p> fill-blank rows (___ word) into a crisp 2-column numbered tile grid,
+    #     and auto-number bare repeated <p>👂 ...</p> rows into 1, 2, 3 numbered listen-and-tick lines.
+    def _number_blank_run(m: re.Match) -> str:
+        paras = re.findall(r"<p\b[^>]*>(.*?)</p>", m.group(0), flags=re.IGNORECASE | re.DOTALL)
+        if len(paras) < 2:
+            return m.group(0)
+        items_html = []
+        for idx_p, p_inner in enumerate(paras, start=1):
+            p_clean = p_inner.strip()
+            items_html.append(
+                f'<div class="wb-blank-item"><span class="wb-item-num">{idx_p}</span><span>{p_clean}</span></div>'
+            )
+        return f'<div class="wb-blank-grid">{"".join(items_html)}</div>'
+
+    out = re.sub(
+        r'(?:<p\b[^>]*>\s*<span\s+class="wb-blank">\s*</span>[^<]{1,45}</p>\s*){2,}',
+        _number_blank_run,
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    def _number_listen_run(m: re.Match) -> str:
+        paras = re.findall(r"<p\b[^>]*>(.*?)</p>", m.group(0), flags=re.IGNORECASE | re.DOTALL)
+        if len(paras) < 2:
+            return m.group(0)
+        rows = []
+        for idx_p, p_inner in enumerate(paras, start=1):
+            rows.append(f'<div class="wb-listen-row"><span class="wb-item-num">{idx_p}</span><span>{p_inner.strip()}</span></div>')
+        return "".join(rows)
+
+    out = re.sub(
+        r'(?:<p\b[^>]*>\s*👂.*?</p>\s*){2,}',
+        _number_listen_run,
+        out,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
 
     return out
 

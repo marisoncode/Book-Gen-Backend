@@ -276,20 +276,22 @@ def get_grade_min_body_pt(grade: str, age_group: str = "") -> float:
 
 
 def resolve_logo_position(book: Any) -> str:
-    """Returns deterministic per-book corner ('top_left'|'top_right'|'bottom_left'|'bottom_right')."""
-    import zlib
-
+    """Returns 'footer' by default (clean built-in footer space) or the user's explicit manual corner."""
     cfg = getattr(book, "config", None)
     logo = getattr(cfg, "logo", None)
     if logo is None:
-        return "top_right"
-    pos_raw = getattr(logo, "position", "top_right")
+        return "footer"
+    pos_raw = getattr(logo, "position", "footer")
     pos_val = pos_raw.value if hasattr(pos_raw, "value") else str(pos_raw)
-    if getattr(logo, "mode", "auto") == "manual" and pos_val in ("top_left", "top_right", "bottom_left", "bottom_right"):
+    if getattr(logo, "mode", "auto") == "manual" and pos_val in (
+        "footer",
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right",
+    ):
         return pos_val
-    corners = ("top_right", "top_left", "bottom_right", "bottom_left")
-    bid = str(getattr(book, "book_id", "") or getattr(cfg, "title", "book"))
-    return corners[zlib.crc32(bid.encode("utf-8")) % len(corners)]
+    return "footer"
 
 
 def default_typography_dict(grade: str = "Grade 1", heading_font: str = "Nunito", body_font: str = "Nunito") -> Dict[str, Any]:

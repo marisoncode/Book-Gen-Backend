@@ -52,13 +52,124 @@ def _esc(val: str) -> str:
     return html.escape(str(val or ""), quote=True)
 
 
+HEADER_STRIP_STYLES = (
+    "pencil",
+    "ruler",
+    "abacus",
+    "leaf_vine",
+    "scroll_ribbon",
+    "logic_blocks",
+)
+
+
+def resolve_header_strip_style(subject: str = "", style_override: str = "auto", book_id: str = "") -> str:
+    """Chooses a distinct 5-badge header motif matching the book's subject (or explicit user override)."""
+    ov = (style_override or "auto").strip().lower()
+    if ov == "none":
+        return "none"
+    if ov in HEADER_STRIP_STYLES:
+        return ov
+    subj_low = (subject or "").lower()
+    if "abacus" in subj_low or "mental math" in subj_low:
+        return "abacus"
+    if any(k in subj_low for k in ("math", "arith", "geom", "algebra", "calc", "number")):
+        return "ruler"
+    if any(k in subj_low for k in ("sci", "evs", "bio", "phys", "chem", "nature", "env")):
+        return "leaf_vine"
+    if any(k in subj_low for k in ("tamil", "hindi", "history", "geo", "social", "lit", "sanskrit")):
+        return "scroll_ribbon"
+    if any(k in subj_low for k in ("aptitude", "reason", "logic", "coding", "computer", "tech", "stem")):
+        return "logic_blocks"
+    if any(k in subj_low for k in ("english", "grammar", "phonics", "writing", "handwriting", "lang")):
+        return "pencil"
+    # General subjects: deterministically vary motif per book_id so different books get distinct strips
+    if book_id:
+        import zlib
+        return HEADER_STRIP_STYLES[zlib.crc32(book_id.encode("utf-8")) % len(HEADER_STRIP_STYLES)]
+    return "pencil"
+
+
+def _strip_frame_svg(motif: str, primary: str, secondary: str) -> str:
+    """Returns the decorative SVG backdrop (viewBox 0 0 314 60) behind the 5 pedagogy circles."""
+    if motif == "ruler":
+        ticks = "".join(
+            f'<line x1="{x}" y1="31" x2="{x}" y2="36" stroke="#1E40AF" stroke-width="1.2"/>'
+            for x in range(22, 294, 12)
+        ) + "".join(
+            f'<line x1="{x}" y1="12" x2="{x}" y2="16" stroke="#1E40AF" stroke-width="1.0" opacity="0.65"/>'
+            for x in range(22, 294, 18)
+        )
+        return (
+            '<rect x="4" y="11" width="298" height="26" rx="5" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.6"/>'
+            '<circle cx="13" cy="24" r="3" fill="#FFFFFF" stroke="#1E3A8A" stroke-width="1.2"/>'
+            f'<line x1="20" y1="16" x2="296" y2="16" stroke="{primary}" stroke-width="1.2" opacity="0.25"/>'
+            + ticks
+        )
+    if motif == "abacus":
+        return (
+            '<rect x="4" y="10" width="298" height="28" rx="6" fill="#FFFBEB" stroke="#92400E" stroke-width="1.8"/>'
+            '<rect x="4" y="10" width="14" height="28" rx="4" fill="#B45309" stroke="#78350F" stroke-width="1.4"/>'
+            '<rect x="288" y="10" width="14" height="28" rx="4" fill="#B45309" stroke="#78350F" stroke-width="1.4"/>'
+            '<line x1="18" y1="18" x2="288" y2="18" stroke="#92400E" stroke-width="1.6"/>'
+            '<line x1="18" y1="30" x2="288" y2="30" stroke="#92400E" stroke-width="1.6"/>'
+            '<circle cx="22" cy="18" r="3.4" fill="#EF4444" stroke="#7F1D1D" stroke-width="0.9"/>'
+            '<circle cx="22" cy="30" r="3.4" fill="#3B82F6" stroke="#1E3A8A" stroke-width="0.9"/>'
+            '<circle cx="282" cy="18" r="3.4" fill="#22C55E" stroke="#14532D" stroke-width="0.9"/>'
+            '<circle cx="282" cy="30" r="3.4" fill="#F59E0B" stroke="#78350F" stroke-width="0.9"/>'
+            '<rect x="18" y="14" width="270" height="20" rx="10" fill="#FEF3C7" opacity="0.55"/>'
+        )
+    if motif == "leaf_vine":
+        return (
+            '<path d="M 10 24 C 45 14, 95 34, 150 24 C 205 14, 255 34, 294 24" fill="none" stroke="#16A34A" stroke-width="3.2" stroke-linecap="round"/>'
+            '<rect x="14" y="15" width="272" height="18" rx="9" fill="#DCFCE7" stroke="#15803D" stroke-width="1.4"/>'
+            '<path d="M 14 24 C 2 18, 2 10, 12 10 C 18 10, 20 18, 14 24 Z" fill="#22C55E" stroke="#14532D" stroke-width="1.2"/>'
+            '<path d="M 14 24 C 3 30, 3 38, 13 37 C 18 36, 20 29, 14 24 Z" fill="#4ADE80" stroke="#14532D" stroke-width="1.2"/>'
+            '<path d="M 286 24 C 294 12, 308 13, 310 22 C 304 26, 293 26, 286 24 Z" fill="#22C55E" stroke="#14532D" stroke-width="1.2"/>'
+            '<path d="M 286 24 C 293 36, 305 36, 307 28 C 300 24, 292 24, 286 24 Z" fill="#4ADE80" stroke="#14532D" stroke-width="1.2"/>'
+        )
+    if motif == "scroll_ribbon":
+        return (
+            f'<polygon points="274,12 310,12 299,24 310,36 274,36" fill="{secondary}35" stroke="{secondary}" stroke-width="1.5" stroke-linejoin="round"/>'
+            '<rect x="12" y="12" width="272" height="24" rx="2" fill="#FEF9E7" stroke="#92400E" stroke-width="1.5"/>'
+            f'<line x1="18" y1="16" x2="282" y2="16" stroke="{primary}" stroke-width="1.1" opacity="0.45"/>'
+            f'<line x1="18" y1="32" x2="282" y2="32" stroke="{primary}" stroke-width="1.1" opacity="0.45"/>'
+            '<rect x="4" y="8" width="12" height="32" rx="6" fill="#FDE68A" stroke="#92400E" stroke-width="1.6"/>'
+            '<path d="M 8 14 A 2 2 0 1 1 12 14" fill="none" stroke="#92400E" stroke-width="1.1"/>'
+        )
+    if motif == "logic_blocks":
+        return (
+            f'<rect x="14" y="12" width="278" height="24" rx="7" fill="#EEF2FF" stroke="{primary}" stroke-width="1.6"/>'
+            f'<circle cx="9" cy="24" r="5" fill="{secondary}" stroke="#1E1B4B" stroke-width="1.3"/>'
+            '<line x1="14" y1="24" x2="24" y2="24" stroke="#1E1B4B" stroke-width="1.4"/>'
+            f'<rect x="292" y="17" width="16" height="14" rx="4" fill="{primary}" stroke="#1E1B4B" stroke-width="1.3"/>'
+            '<circle cx="300" cy="24" r="2.6" fill="#FFFFFF"/>'
+            f'<line x1="20" y1="18" x2="286" y2="18" stroke="{primary}" stroke-width="1.2" stroke-dasharray="6,4" opacity="0.4"/>'
+            f'<line x1="20" y1="30" x2="286" y2="30" stroke="{secondary}" stroke-width="1.2" stroke-dasharray="6,4" opacity="0.45"/>'
+        )
+    # Default: pencil
+    return (
+        '<rect x="2" y="13" width="14" height="22" rx="4" fill="#F9A8D4" stroke="#1E1B4B" stroke-width="1.6"/>'
+        '<rect x="13" y="13" width="6" height="22" fill="#CBD5E1" stroke="#1E1B4B" stroke-width="1.4"/>'
+        '<rect x="19" y="13" width="265" height="22" fill="#FEF3C7" stroke="#1E1B4B" stroke-width="1.6"/>'
+        '<line x1="19" y1="20" x2="284" y2="20" stroke="#FDE68A" stroke-width="2"/>'
+        '<polygon points="284,13 310,24 284,35" fill="#FDE68A" stroke="#1E1B4B" stroke-width="1.6" stroke-linejoin="round"/>'
+        '<polygon points="301,20.2 310,24 301,27.8" fill="#1E1B4B"/>'
+    )
+
+
 def render_habit_pencil_strip_svg(
     page_number: int,
     subject: str = "",
     primary: str = "#1B7F5C",
     secondary: str = "#F59E0B",
+    strip_style: str = "auto",
+    book_id: str = "",
 ) -> str:
-    """Compact 5-circle pencil strip (Smart · Habit · Hat · Mode · Bloom's) with fixed 76mm x 14.5mm footprint."""
+    """Compact 5-circle pedagogy header strip with subject/book-distinct outer motif (fixed 74mm x 14mm footprint)."""
+    motif = resolve_header_strip_style(subject=subject, style_override=strip_style, book_id=book_id)
+    if motif == "none":
+        return ""
+
     idx = max(0, int(page_number or 1) - 1)
     subj_low = (subject or "").lower()
     if any(k in subj_low for k in ("math", "abacus")):
@@ -79,17 +190,13 @@ def render_habit_pencil_strip_svg(
     h_line2 = h_lbl.split("\n")[1] if "\n" in h_lbl else ""
     smart_short = smart_lbl.replace(" smart", "")
 
-    # Pencil body spans x=8..288, tip at x=306; 5 circles centered at x=42,96,150,204,258
+    frame_svg = _strip_frame_svg(motif, primary=primary, secondary=secondary)
+
+    # 5 circles centered at x=44,97,150,203,256 over the selected motif backdrop
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 314 60" '
-        'style="width:74mm;height:14mm;flex-shrink:0;display:block;" aria-label="MIWAY habit strip">'
-        # Eraser + ferrule + pencil shaft + tip
-        '<rect x="2" y="13" width="14" height="22" rx="4" fill="#F9A8D4" stroke="#1E1B4B" stroke-width="1.6"/>'
-        '<rect x="13" y="13" width="6" height="22" fill="#CBD5E1" stroke="#1E1B4B" stroke-width="1.4"/>'
-        '<rect x="19" y="13" width="265" height="22" fill="#FEF3C7" stroke="#1E1B4B" stroke-width="1.6"/>'
-        '<line x1="19" y1="20" x2="284" y2="20" stroke="#FDE68A" stroke-width="2"/>'
-        '<polygon points="284,13 310,24 284,35" fill="#FDE68A" stroke="#1E1B4B" stroke-width="1.6" stroke-linejoin="round"/>'
-        '<polygon points="301,20.2 310,24 301,27.8" fill="#1E1B4B"/>'
+        f'style="width:74mm;height:14mm;flex-shrink:0;display:block;" aria-label="MIWAY {motif} strip">'
+        + frame_svg +
         # Circle 1: Smart
         '<circle cx="44" cy="24" r="19" fill="#FFFFFF" stroke="#1E1B4B" stroke-width="1.8"/>'
         f'<text x="44" y="29" text-anchor="middle" font-size="13" font-weight="800" fill="#1E1B4B">{_esc(smart_sym)}</text>'
@@ -282,6 +389,61 @@ def render_word_train_html(items: List[str], primary: str = "#1B7F5C", secondary
     )
 
 
+def render_ten_frame_svg(count: int, primary: str = "#2563EB") -> str:
+    """Renders an exact 2x5 ten-frame with filled dots (0..10)."""
+    n = max(0, min(10, int(count)))
+    cells = []
+    for i in range(10):
+        col = i % 5
+        row = i // 5
+        x = 6 + col * 36
+        y = 6 + row * 36
+        cells.append(f'<rect x="{x}" y="{y}" width="34" height="34" rx="4" fill="#FFFFFF" stroke="#1E1B4B" stroke-width="1.6"/>')
+        if i < n:
+            cells.append(f'<circle cx="{x + 17}" cy="{y + 17}" r="11" fill="{primary}" stroke="#1E1B4B" stroke-width="1"/>')
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 194 84" '
+        'style="width:52mm;height:22mm;display:inline-block;vertical-align:middle;">'
+        + "".join(cells)
+        + "</svg>"
+    )
+
+
+def render_skip_count_svg(step: int, start: int = 0, count: int = 6, primary: str = "#0D9488", secondary: str = "#F59E0B") -> str:
+    """Renders exact stepping stones with curved hop arcs labeled +step."""
+    st = max(1, min(20, int(step)))
+    s = int(start)
+    cnt = max(3, min(8, int(count)))
+    w = cnt * 82 + 20
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} 86" style="width:100%;max-height:22mm;display:block;">']
+    for i in range(cnt):
+        cx = 50 + i * 82
+        val = s + i * st
+        if i < cnt - 1:
+            nx = 50 + (i + 1) * 82
+            mx = (cx + nx) / 2
+            parts.append(f'<path d="M {cx + 12} 36 Q {mx} 8 {nx - 12} 36" fill="none" stroke="{secondary}" stroke-width="2" stroke-dasharray="4,3"/>')
+            parts.append(f'<text x="{mx}" y="18" text-anchor="middle" font-size="11" font-weight="800" fill="#B45309">+{st}</text>')
+        parts.append(f'<ellipse cx="{cx}" cy="58" rx="30" ry="18" fill="#E0F2FE" stroke="{primary}" stroke-width="2.2"/>')
+        parts.append(f'<text x="{cx}" y="63" text-anchor="middle" font-size="15" font-weight="800" fill="#1E1B4B">{val}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def render_compare_box_html(left: str, right: str, primary: str = "#1D4ED8") -> str:
+    """Renders a crisp comparison strip: [left] ( ) [right] for <, >, or =."""
+    return (
+        '<div style="display:inline-flex;align-items:center;gap:3.5mm;margin:1.5mm 3mm 1.5mm 0;'
+        'padding:1.5mm 3mm;border-radius:10px;background:#F8FAFC;border:1px solid #E2E8F0;">'
+        f'<span style="min-width:12mm;text-align:center;padding:1.2mm 2.5mm;border-radius:8px;background:#FFFFFF;'
+        f'border:1.8px solid {primary};font-size:13pt;font-weight:800;color:#1E1B4B;">{_esc(left)}</span>'
+        '<span style="width:9mm;height:9mm;border-radius:50%;border:2px dashed #64748B;background:#FFFFFF;display:inline-block;"></span>'
+        f'<span style="min-width:12mm;text-align:center;padding:1.2mm 2.5mm;border-radius:8px;background:#FFFFFF;'
+        f'border:1.8px solid {primary};font-size:13pt;font-weight:800;color:#1E1B4B;">{_esc(right)}</span>'
+        '</div>'
+    )
+
+
 def expand_workbook_shortcodes(raw_html: str, primary: str = "#1B7F5C", secondary: str = "#F59E0B") -> str:
     """Replaces deterministic [[widget:...]] shortcodes with exact, fixed-size vector SVGs."""
     def _abacus(m: re.Match) -> str:
@@ -319,11 +481,30 @@ def expand_workbook_shortcodes(raw_html: str, primary: str = "#1B7F5C", secondar
         items = [x.strip() for x in m.group(1).split("|")]
         return render_word_train_html(items, primary=primary, secondary=secondary)
 
+    def _tenframe(m: re.Match) -> str:
+        return render_ten_frame_svg(int(m.group(1).strip()), primary=primary)
+
+    def _skip(m: re.Match) -> str:
+        parts = [p.strip() for p in m.group(1).split(":")]
+        step = int(parts[0]) if parts else 2
+        start = int(parts[1]) if len(parts) > 1 and parts[1].lstrip("-").isdigit() else step
+        count = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 6
+        return render_skip_count_svg(step, start, count, primary=primary, secondary=secondary)
+
+    def _cmp(m: re.Match) -> str:
+        parts = [p.strip() for p in m.group(1).split(":")]
+        if len(parts) < 2:
+            return m.group(0)
+        return render_compare_box_html(parts[0], parts[1], primary=primary)
+
     out = re.sub(r"\[\[abacus:([a-zA-Z0-9:]+)\]\]", lambda m: _try(m, _abacus), raw_html)
     out = re.sub(r"\[\[numberline:([0-9:\-]+)\]\]", lambda m: _try(m, _numline), out)
     out = re.sub(r"\[\[hundredchart:([0-9:,]+)\]\]", lambda m: _try(m, _chart), out)
     out = re.sub(r"\[\[beads:([0-9:]+)\]\]", lambda m: _try(m, _beads), out)
     out = re.sub(r"\[\[wordtrain:([^\]]+)\]\]", lambda m: _try(m, _train), out)
+    out = re.sub(r"\[\[tenframe:([0-9]+)\]\]", lambda m: _try(m, _tenframe), out)
+    out = re.sub(r"\[\[skipcount:([0-9:\-]+)\]\]", lambda m: _try(m, _skip), out)
+    out = re.sub(r"\[\[compare:([^:\]]+:[^\]]+)\]\]", lambda m: _try(m, _cmp), out)
     return out
 
 

@@ -19,33 +19,40 @@ logger = logging.getLogger(__name__)
 
 
 def _build_art_directed_prompt(book: BookProject, kind: str, raw_prompt: str) -> str:
-    from app.services.design.themes import get_subject_meta
+    from app.services.assets.flux_image_service import strip_text_from_brief
 
     bible = book.analysis.book_bible if book.analysis else None
     style = (bible.illustration_style_prefix if bible and bible.illustration_style_prefix else None) or (
-        book.config.illustration_style or "Friendly educational illustrations"
+        book.config.illustration_style or "Warm flat vector storybook illustration"
     )
     char_notes = ""
     if bible and bible.characters:
         char_notes = " Characters: " + "; ".join(
             f"{c.get('name', '')} ({c.get('description', '')})" for c in bible.characters[:3] if c.get("name")
         ) + "."
-    subject = book.config.subject or "Science"
-    sub_meta = get_subject_meta(subject)
-    grade = book.config.grade or "Grade 3"
-    age = book.config.age_group or "auto"
-    is_cover = "cover" in kind.lower()
-    motif_hint = sub_meta["cover_motifs"] if is_cover else sub_meta["diagram_focus"]
+    # Strip grade/unit/scene/title/blackboard/sign triggers so FLUX does NOT paint fake cover headers or gibberish text
+    clean_scene = strip_text_from_brief(raw_prompt or kind.replace("_", " "))
+    if not clean_scene:
+        clean_scene = "happy young children exploring colourful objects together outdoors"
+    is_cover = "cover" in (kind or "").lower()
+    if is_cover:
+        framing_rule = (
+            "Clean wordless children's book cover illustration artwork, cheerful centered focal characters/scene, "
+            "soft solid pastel backdrop (real title, grade, and unit text are added separately in crisp HTML typography)."
+        )
+    else:
+        framing_rule = (
+            "Small candid interior spot illustration showing ONLY the action, characters, or everyday objects on a plain uncluttered background. "
+            "ABSOLUTELY NOT a book cover, NOT a poster, NOT a title card, NO sticker badge, NO circle number, NO coloured footer bar, NO header banner."
+        )
     text_rule = (
-        "STRICTLY NO TEXT, NO WORDS, NO LETTERS, NO NUMBERS, NO LABELS, NO CAPTIONS, NO SIGNS, "
-        "NO CHALKBOARD TEXT, NO BOOK TITLE TEXT, NO SPEECH BUBBLES, NO BANNERS, ZERO TYPOGRAPHY anywhere in the image. "
-        "Single clean large subject focus (either cartoon characters OR large clear activity objects/materials on a clean simple background)."
+        "Strictly wordless artwork. NO text, NO words, NO letters, NO numbers, NO digits, NO equations, "
+        "NO Grade/Unit/Part words, NO labels, NO captions, NO chalkboard, NO blackboard, NO whiteboard, "
+        "NO shop sign, NO banner, NO ribbon, NO badge, NO poster, NO frame, NO border, NO speech bubbles, NO watermark."
     )
     return (
-        f"{style}, children's educational publication artwork for {grade} (ages {age}, subject: {subject}), "
-        f"subject motifs: {motif_hint}, clean composition, warm inviting lighting, crisp details, "
-        f"{text_rule}{char_notes} "
-        f"Scene: {raw_prompt or kind.replace('_', ' ')}"
+        f"{style}, cute soft flat vector children's picture-book art, warm inviting lighting.{char_notes} "
+        f"{framing_rule} Depict only: {clean_scene}. {text_rule}"
     )
 
 

@@ -203,33 +203,40 @@ async def run_full_book_generation(
                                 primary_color=book.config.primary_color,
                                 secondary_color=book.config.secondary_color,
                             )
-                    elif spec.requires_illustration or spec.page_type in (
-                        PageType.COVER,
-                        PageType.COLORING,
-                    ):
-                        ill_kind = str(
-                            content_data.get("coloring_kind")
-                            or content_data.get("illustration_kind")
-                            or "general"
+                    else:
+                        custom_html_str = str(content_data.get("custom_html") or "")
+                        ai_visual_type = str(content_data.get("visual_type") or "").strip().lower()
+                        wants_scene_img = (
+                            spec.page_type in (PageType.COVER, PageType.STORY, PageType.INTRODUCTION, PageType.COLORING)
+                            or "[[image]]" in custom_html_str
+                            or ai_visual_type == "scene_illustration"
+                            or (spec.requires_illustration and not custom_html_str)
                         )
-                        custom_brief = (content_data.get("illustration_prompt") or "").strip()
-                        scene_hint = (custom_brief or getattr(spec, "source_excerpt", None) or spec.content_description or "").strip()[:260]
-                        rich_prompt = (
-                            f"{custom_brief}. {book.config.illustration_style}"
-                            if custom_brief
-                            else f"{spec.chapter}: {spec.title}. {scene_hint}. Subject: {book.config.subject}, {book.config.grade}, {book.config.illustration_style}"
-                        ).strip(": .")
-                        asset = await create_or_reuse_illustration(
-                            storage,
-                            book,
-                            kind=ill_kind,
-                            prompt=rich_prompt or f"{spec.page_type.value}:{ill_kind}",
-                            asset_type="illustration",
-                        )
-                        if asset.mime_type == "image/svg+xml":
-                            svg_file = project_dir / asset.relative_path
-                            if svg_file.exists():
-                                svg_markup = svg_file.read_text(encoding="utf-8")
+                        if wants_scene_img:
+                            ill_kind = str(
+                                content_data.get("coloring_kind")
+                                or content_data.get("illustration_kind")
+                                or ("cover" if spec.page_type == PageType.COVER else "interior_scene")
+                            )
+                            custom_brief = (content_data.get("illustration_prompt") or "").strip()
+                            # Never pass Unit/Grade/Scene/Chapter titles into FLUX — they trigger fake text banners!
+                            scene_hint = (
+                                custom_brief
+                                or getattr(spec, "content_description", "")
+                                or f"friendly children exploring {book.config.subject}"
+                            ).strip()[:260]
+                            rich_prompt = f"{scene_hint}. {book.config.illustration_style}".strip(". ")
+                            asset = await create_or_reuse_illustration(
+                                storage,
+                                book,
+                                kind=ill_kind,
+                                prompt=rich_prompt or f"{spec.page_type.value}:{ill_kind}",
+                                asset_type="illustration",
+                            )
+                            if asset.mime_type == "image/svg+xml":
+                                svg_file = project_dir / asset.relative_path
+                                if svg_file.exists():
+                                    svg_markup = svg_file.read_text(encoding="utf-8")
 
                 page_results[idx] = (content_data, asset, svg_markup)
                 completed_count += 1

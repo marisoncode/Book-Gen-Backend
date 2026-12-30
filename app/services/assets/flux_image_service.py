@@ -15,14 +15,24 @@ WORDLESS_SUFFIX = (
 
 
 def strip_text_from_brief(brief: str) -> str:
-    """Removes quoted dialogue, titles, or text-in-art requests from an image brief."""
+    """Removes quoted dialogue, titles, grade/unit/scene markers, and text-prone props from an image brief."""
     cleaned = re.sub(r"sparkles shaped like the word\s*'[^']*'", "golden sparkles", brief or "", flags=re.IGNORECASE)
     cleaned = re.sub(r"stars?\s+labelled\s+[^.]+", "two big magic stars", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"(?:big\s+)?numerals?\s+(?:shown\s+clearly\s+on\s+the\s+caps|1\s+to\s+5[^.]*)", "small colourful caps", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'"[^"]*"', "", cleaned)
     cleaned = re.sub(r"'[^']*'", "", cleaned)
-    cleaned = re.sub(r"\b(title|caption|labelled|text|words?)\b[:\s]*[^.,;]*", "", cleaned, flags=re.IGNORECASE)
-    return re.sub(r"\s+", " ", cleaned).strip()
+    # Remove metadata markers that cause FLUX to paint fake book-cover headers or badges
+    cleaned = re.sub(r"\b(?:unit|grade|class|scene|chapter|part|lesson|page|module)\s*\d*\b(?:\s*&\s*\d+)?\s*[:\-–—]?\s*", " ", cleaned, flags=re.IGNORECASE)
+    # Replace text-attracting surfaces/props with clean wordless equivalents
+    cleaned = re.sub(r"\b(?:chalk\s*boards?|black\s*boards?|white\s*boards?|bulletin\s*boards?|posters?|banners?|billboards?|sign\s*boards?|shop\s*signs?|signs?|name\s*plates?|title\s*cards?|worksheets?|charts?|flashcards?|book\s*covers?|labels?|labelled|labeled)\b", "plain colourful background", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:each\s+)?(?:stone|square|block|card|ball|tile|sign|step)s?\s+(?:numbered|with\s+numbers|marked\s+with\s+numbers)[^.,;]*", "smooth colourful shapes", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bnumbered\s+(?:hopscotch\s+grid|grid|stones?|squares?|blocks?|cards?|tiles?|steps?|path|line)\b", "colourful shapes", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:number\s+hopscotch\s+grid|hopscotch\s+grid|number\s+line)\b", "colourful stepping stones", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:title|caption|text|words?|letters?|numerals?|equations?|formulas?)\s*[:\-]\s*[^.,;]*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bnumbers?\s+(?:up\s+to\s+\d+|from\s+\d+\s+to\s+\d+|\d+(?:\s*[-–,]\s*\d+)*)\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"(?:plain colourful background(?:\s+and\s+|\s+with\s+|\s*,\s*|\s+))+plain colourful background", "plain colourful background", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*,\s*,+", ", ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip(" ,.;:-")
 
 
 def build_flux_scene_prompt(

@@ -41,7 +41,7 @@ def get_design_catalog(grade: str = "Grade 3", heading_font: str = "Poppins", bo
         "grades": GRADE_OPTIONS,
         "subjects": SUBJECT_OPTIONS,
         "subject_catalog": SUBJECT_CATALOG,
-        "logo_positions": ["top_left", "top_right", "bottom_left", "bottom_right"],
+        "logo_positions": ["footer", "top_left", "top_right", "bottom_left", "bottom_right"],
         "typography_defaults": default_typography_dict(grade=grade, heading_font=heading_font, body_font=body_font),
     }
 

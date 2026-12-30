@@ -203,9 +203,10 @@ def get_border_safe_padding_mm(
     if logo_enabled and logo_position:
         pos = str(logo_position).lower()
         if pos.startswith("top_"):
-            pad["top"] = max(pad["top"], 27.0)
+            pad["top"] = max(pad["top"], 24.0)
         elif pos.startswith("bottom_"):
-            pad["bottom"] = max(pad["bottom"], 26.0)
+            pad["bottom"] = max(pad["bottom"], 23.5)
+        # When pos == "footer", the logo sits cleanly inline inside the footer row (no extra dead margin).
     return pad
 
 

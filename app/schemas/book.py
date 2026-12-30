@@ -100,6 +100,7 @@ class PageDimensions(BaseModel):
 
 
 class LogoPosition(str, Enum):
+    FOOTER = "footer"
     TOP_LEFT = "top_left"
     TOP_RIGHT = "top_right"
     BOTTOM_LEFT = "bottom_left"
@@ -109,7 +110,7 @@ class LogoPosition(str, Enum):
 class LogoSettings(BaseModel):
     enabled: bool = True
     mode: str = "auto"  # "auto" | "manual"
-    position: LogoPosition = LogoPosition.TOP_RIGHT
+    position: LogoPosition = LogoPosition.FOOTER
     show_on_cover: bool = True
     show_on_interior: bool = True
     custom_logo_path: str = ""
@@ -200,6 +201,7 @@ class BookConfig(BaseModel):
     activity_number_style: str = "square"  # square | circle | bold
     page_number_style: str = "square"  # square | circle | bold
     card_style: str = "left_accent"  # left_accent | full_border | top_bar | soft_tint | dashed
+    header_strip_style: str = "auto"  # auto | pencil | ruler | abacus | leaf_vine | scroll_ribbon | logic_blocks | none
     title_emoji_size: int = 30
     emoji_size: int = 26
     typography: Optional[TypographySettings] = None
