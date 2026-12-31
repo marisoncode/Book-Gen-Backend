@@ -19,41 +19,39 @@ logger = logging.getLogger(__name__)
 
 
 def _build_art_directed_prompt(book: BookProject, kind: str, raw_prompt: str) -> str:
+    """Builds a PURE POSITIVE visual prompt for FLUX-1-schnell (negation words like 'NO text' or 'NO banner' actually cause FLUX to draw text!)."""
     from app.services.assets.flux_image_service import strip_text_from_brief
 
     bible = book.analysis.book_bible if book.analysis else None
-    style = (bible.illustration_style_prefix if bible and bible.illustration_style_prefix else None) or (
-        book.config.illustration_style or "Warm flat vector storybook illustration"
-    )
-    char_notes = ""
-    if bible and bible.characters:
-        char_notes = " Characters: " + "; ".join(
-            f"{c.get('name', '')} ({c.get('description', '')})" for c in bible.characters[:3] if c.get("name")
-        ) + "."
-    # Strip grade/unit/scene/title/blackboard/sign triggers so FLUX does NOT paint fake cover headers or gibberish text
-    clean_scene = strip_text_from_brief(raw_prompt or kind.replace("_", " "))
+    clean_scene = strip_text_from_brief(raw_prompt or "")
+    # Only inject character descriptors when that character actually appears in the scene
+    char_descs = []
+    if bible and bible.characters and clean_scene:
+        sc_low = clean_scene.lower()
+        for c in bible.characters[:4]:
+            cname = str(c.get("name", "")).strip()
+            if cname and cname.lower() in sc_low:
+                char_descs.append(f"{cname} ({c.get('description', '')})")
     if not clean_scene:
-        clean_scene = "happy young children exploring colourful objects together outdoors"
+        if bible and bible.characters:
+            names = ", ".join(str(c.get("name", "")) for c in bible.characters[:3] if c.get("name"))
+            clean_scene = f"cheerful children ({names}) exploring a sunny garden with colourful flowers and trees"
+        else:
+            clean_scene = "cheerful young children exploring a sunny park with trees, clouds, and colourful everyday objects"
+    char_notes = (" " + "; ".join(char_descs) + ".") if char_descs else ""
     is_cover = "cover" in (kind or "").lower()
     if is_cover:
-        framing_rule = (
-            "Clean wordless children's book cover illustration artwork, cheerful centered focal characters/scene, "
-            "soft solid pastel backdrop (real title, grade, and unit text are added separately in crisp HTML typography)."
+        style_line = (
+            "Soft flat gouache children's picture-book illustration, warm sunny pastel palette, "
+            "gentle rounded shapes, joyful expression, generous open empty sky background around centered subjects, "
+            "pure visual artwork only, clean empty sky above and clean empty grass below."
         )
     else:
-        framing_rule = (
-            "Small candid interior spot illustration showing ONLY the action, characters, or everyday objects on a plain uncluttered background. "
-            "ABSOLUTELY NOT a book cover, NOT a poster, NOT a title card, NO sticker badge, NO circle number, NO coloured footer bar, NO header banner."
+        style_line = (
+            "Cute flat vector spot illustration on a solid soft cream background, "
+            "warm friendly rounded shapes, crisp clean silhouettes, centered medium-large scene filling about 65% of the frame, pure visual painting only."
         )
-    text_rule = (
-        "Strictly wordless artwork. NO text, NO words, NO letters, NO numbers, NO digits, NO equations, "
-        "NO Grade/Unit/Part words, NO labels, NO captions, NO chalkboard, NO blackboard, NO whiteboard, "
-        "NO shop sign, NO banner, NO ribbon, NO badge, NO poster, NO frame, NO border, NO speech bubbles, NO watermark."
-    )
-    return (
-        f"{style}, cute soft flat vector children's picture-book art, warm inviting lighting.{char_notes} "
-        f"{framing_rule} Depict only: {clean_scene}. {text_rule}"
-    )
+    return f"{style_line}{char_notes} {clean_scene}."
 
 
 def _book_illustration_seed(book_id: str) -> int:

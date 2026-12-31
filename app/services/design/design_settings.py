@@ -9,11 +9,11 @@ from app.services.design.config_loader import get_page_size
 class DesignSettings(BaseModel):
     """Single source of truth for book visual design shared by live preview and PDF export."""
 
-    heading_font: str = "Nunito"
-    body_font: str = "Nunito"
-    heading_font_size: float = 24.0
+    heading_font: str = "Fredoka"
+    body_font: str = "Andika"
+    heading_font_size: float = 26.0
     body_font_size: Optional[float] = None
-    heading_weight: str = "800"
+    heading_weight: str = "700"
     body_weight: str = "normal"
     primary_color: str = "#1F3A5F"
     secondary_color: str = "#FF8A65"

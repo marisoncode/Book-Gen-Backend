@@ -1,6 +1,6 @@
 import re
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -29,8 +29,9 @@ class PreviewHtmlRequest(BaseModel):
 
 
 @router.post("/preview-html")
-def preview_html(payload: PreviewHtmlRequest):
+def preview_html(payload: PreviewHtmlRequest, response: Response):
     """Renders an exact live A4 HTML replica using the same renderer as PDF export (zero DB/AI cost)."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     cfg = payload.config
     if not (cfg.title or "").strip() or cfg.title.strip() == "Auto-Extracted Book":
         cfg = cfg.model_copy(update={"title": "Listen and tick"})
@@ -40,23 +41,22 @@ def preview_html(payload: PreviewHtmlRequest):
     sample_html = (
         f'<div style="background:#FFFFFF;border-radius:14px;padding:12px 16px;'
         f'box-shadow:0 3px 12px rgba(15,23,42,0.08);border-left:5.5px solid {secondary};">'
-        f'<h3>1 Read &amp; Explore 📖</h3>'
-        f'<p>This live replica shows your <strong>exact</strong> font family, size, weight (including <strong>Extra-Bold</strong>), '
-        f'line height, borders, card gaps, logo, and emoji sizes from the real PDF renderer.</p>'
+        f'<h3>1 Read with your teacher. 📖</h3>'
+        f'<div class="wb-story-box"><span class="wb-story-text">I bought an orange for the rabbit. &ldquo;But nibbling carrots is my habit!&rdquo; it said.</span><span class="wb-story-icon">🐰</span></div>'
         f'</div>'
         f'<div style="background:#FFFFFF;border-radius:14px;padding:12px 16px;'
         f'box-shadow:0 3px 12px rgba(15,23,42,0.08);border-left:5.5px solid {primary};">'
-        f'<h3>2 Listen &amp; Tick ✔️</h3>'
+        f'<h3>2 Listen &amp; Tick</h3>'
         f'<div class="wb-tile-grid">'
-        f'<div class="wb-tile">🍎<div><span class="wb-chk"></span> an apple</div></div>'
-        f'<div class="wb-tile">⚽<div><span class="wb-chk"></span> a ball</div></div>'
-        f'<div class="wb-tile">🥚<div><span class="wb-chk"></span> an egg</div></div>'
-        f'<div class="wb-tile">🦉<div><span class="wb-chk"></span> an owl</div></div>'
+        f'<div class="wb-tile">🍎<div><span class="wb-chk"></span> apple</div></div>'
+        f'<div class="wb-tile">⚽<div><span class="wb-chk"></span> ball</div></div>'
+        f'<div class="wb-tile">🥚<div><span class="wb-chk"></span> egg</div></div>'
+        f'<div class="wb-tile">🦉<div><span class="wb-chk"></span> owl</div></div>'
         f'</div></div>'
         f'<div style="background:#FFFFFF;border-radius:14px;padding:12px 16px;'
         f'box-shadow:0 3px 12px rgba(15,23,42,0.08);border-left:5.5px solid #2563EB;">'
-        f'<h3>3 Write &amp; Practice ✏️</h3>'
-        f'<p>Write one short sentence on the ruled handwriting lines below:</p>'
+        f'<h3>3 Write &amp; Practice</h3>'
+        f'<p>Write one short sentence below:</p>'
         f'<div class="write-lines"><span></span><span></span></div>'
         f'<div class="write-lines"><span></span><span></span></div>'
         f'</div>'
@@ -65,7 +65,7 @@ def preview_html(payload: PreviewHtmlRequest):
         page_id="preview_page_001",
         book_id="live_preview",
         page_number=1,
-        display_page_number="1",
+        display_page_number="A1",
         page_type=PageType.EXPLANATION,
         template_id="lesson",
         title=cfg.title,
@@ -73,13 +73,13 @@ def preview_html(payload: PreviewHtmlRequest):
         dimensions=cfg.dimensions,
         content_data={
             "heading": cfg.title,
-            "i_can": "listen, read and choose the right picture.",
+            "i_can": "listen and choose the right picture.",
             "real_life": "You see an apple at the shop. Which word goes before it?",
             "custom_html": sample_html,
-            "teacher_tip": "Exact live replica of your PDF output. Adjust any font, weight, size, border, or spacing on the left to see it update immediately.",
+            "teacher_tip": "Exact live replica of your PDF output. Adjust any font, weight, size, card style, badge, border, or header strip to see it update immediately.",
         },
     )
-    html_out = render_page_html(book, sample_page, all_pages=[sample_page], project_dir=None)
+    html_out = render_page_html(book, sample_page, all_pages=[sample_page], project_dir=None, for_web_preview=True)
     return {"html": html_out}
 
 

@@ -75,6 +75,52 @@ def _clean_section_label(raw: str) -> str:
     return re.sub(r"\s+", " ", s).strip(" –—-:")
 
 
+_ANSWER_KEY_MARKER_RE = re.compile(
+    r"(?:^|\n)\s*(?:#{1,4}\s*)?(?:\*{0,2})\s*(?:answer\s*key(?:\s*\([^)]*\))?|answers?\s*\(\s*for\s+(?:the\s+)?teachers?\s*\)|teacher'?s?\s+answer\s*key|solutions?\s*\(\s*for\s+(?:the\s+)?teachers?\s*\))\s*:?\s*(?:\*{0,2})\s*(?:\n|$)",
+    re.IGNORECASE,
+)
+
+
+def _strip_teacher_answer_key(text: str) -> str:
+    """Removes any Teacher Answer Key / Teacher's Notes block so teacher-only text never leaks onto student pages."""
+    if not text:
+        return ""
+    m = _ANSWER_KEY_MARKER_RE.search(text)
+    cleaned = text[: m.start()].rstrip(" \r\n-") if m else text
+    # Strip inline 'Teacher's note(s)...' sections up to the next Part/Exercise/Scene/Activity/Check yourself heading
+    cleaned = re.sub(
+        r"(?:^|\n)\s*(?:#{1,4}\s*)?teacher'?s?\s+notes?(?:\s+on\s+[^\n:]{2,50})?\s*:?\s*\n(?:(?!\n\s*(?:part\s*\d|chapter\s*\d|page\s*\d|exercise\s*\d|scene\s*\d|activity\s*\d|check\s+yourself|challenge\s*\d|project\b|reflect\b)).)*",
+        "\n",
+        cleaned,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    return cleaned.strip()
+
+
+_SUBHEADING_DETECT_RE = re.compile(
+    r"(?:^|\n)\s*(?:(?:#{1,4}\s+))?((?:Scene\s+\d+|Activity\s+\d+|Exercise\s+\d+|Challenge\s+\d+|"
+    r"Play-way\s+Activity|Wow\s+Activity|Music\s+Activity|Art\s+Activity|Bring\s+from\s+Home(?:\s+Activity)?|"
+    r"Connect\s+with\s+[A-Za-z &]+|Subject\s+link\s*\([^)]+\)|TED\s+Talk(?:\s*\([^)]+\))?|"
+    r"Mental\s+Maths|Check\s+yourself|Comparing\s+Numbers|Let\s+us\s+find\s+out)"
+    r"(?:\s*[:\-–—]\s*[^\n]{2,60})?)",
+    re.IGNORECASE,
+)
+
+
+def _extract_slice_subheading(excerpt: str, chapter: str, part_idx: int) -> str:
+    """Picks a real, descriptive student-facing subheading from a slice instead of repeating 'Chapter — Part N of M'."""
+    m = _SUBHEADING_DETECT_RE.search(excerpt or "")
+    if m:
+        cand = re.sub(r"\s+", " ", m.group(1)).strip(" :–—-.")
+        # Clean redundant prefixes like "Scene 4: " only when descriptive subtitle follows
+        if ":" in cand:
+            prefix, rest = cand.split(":", 1)
+            if len(rest.strip()) >= 5 and re.match(r"^(?:scene|activity|exercise|challenge)\s+\d+$", prefix.strip(), re.IGNORECASE):
+                cand = f"{prefix.strip()}: {rest.strip()}" if "exercise" in prefix.lower() or "challenge" in prefix.lower() else rest.strip()
+        return cand[:70]
+    return chapter
+
+
 def split_script_sections(script_text: str) -> List[dict]:
     """
     Splits a multi-story or multi-chapter script into sequential sections:
@@ -82,18 +128,39 @@ def split_script_sections(script_text: str) -> List[dict]:
     If the manuscript uses explicit `# PAGE N – ...` / `# CHAPTER ...` headers,
     ONLY those top-level markers create section boundaries (skipping Cover/Index).
     """
-    cleaned = re.sub(r"^\[[^\]]+\]\s*", "", (script_text or ""), flags=re.MULTILINE).strip()
+    cleaned = _strip_teacher_answer_key(
+        re.sub(r"^\[[^\]]+\]\s*", "", (script_text or ""), flags=re.MULTILINE).strip()
+    )
     if not cleaned:
         return []
 
-    # Fast-path: explicit `PAGE N – ...` / `CHAPTER N ...` / `PART N: ...` manuscript structure (with or without `#`)
+    # Fast-path: explicit `PAGE N – ...` / `CHAPTER N ...` / `PART N: ...` manuscript structure (with or without `#`, tolerant of missing space after keyword)
     page_heading_re = re.compile(
-        r"^(?:#{1,3}\s+)?(PAGE\s+\d+\s*[–—\-:]\s*.+|CHAPTER\s+\d+\s*[–—\-:]?\s*.+|PART\s+\d+\s*[–—\-:]\s*.+)$",
+        r"^(?:#{1,3}\s+)?(PAGE\s*\d+\s*[–—\-:]\s*.+|CHAPTER\s*\d+\s*[–—\-:]?\s*.+|PART\s*\d+\s*[–—\-:]\s*.+)$",
         re.MULTILINE | re.IGNORECASE,
     )
     matches = list(page_heading_re.finditer(cleaned))
     if len(matches) >= 2:
         sections: List[dict] = []
+        # Preserve substantial opening content before the first PART/CHAPTER/PAGE heading (e.g., Curiosity / Readiness)
+        preamble = re.sub(r"^\s*-{3,}\s*$", "\n", cleaned[: matches[0].start()], flags=re.MULTILINE).strip()
+        if len(preamble.split()) >= 40:
+            # Prefer a clear section heading inside preamble if present (e.g. 'Curiosity: What do I already know?')
+            pre_match = re.search(
+                r"(?:^|\n)\s*(Curiosity\s*[:\-–—]\s*[^\n]{4,70}|Readiness\s*[:\-–—]?\s*[^\n]{0,60}|Warm[- ]?up\s*[:\-–—]?\s*[^\n]{0,60})",
+                preamble,
+                re.IGNORECASE,
+            )
+            pre_title = _clean_section_label(pre_match.group(1)) if pre_match else "Getting Started"
+            pre_body = preamble[pre_match.end():].strip() if pre_match else preamble
+            if len(pre_body.split()) >= 25:
+                sections.append(
+                    {
+                        "story_id": "story_1",
+                        "title": pre_title or "Getting Started",
+                        "text": pre_body,
+                    }
+                )
         for i, m in enumerate(matches):
             raw_title = m.group(1).strip()
             # Skip front-matter cover/index pages — the renderer builds Cover & TOC automatically
@@ -217,14 +284,32 @@ def _allocate_pages_across_sections(sections: List[dict], middle_slots: int) -> 
         if cnt <= 0:
             continue
         slices = _split_section_for_pages(sec["text"], cnt)
+        used_titles: set[str] = set()
         for part_idx, excerpt in enumerate(slices, start=1):
-            part_label = f"Part {part_idx} of {cnt}" if cnt > 1 else ""
-            scene_title = f"{sec['title']} — {part_label}" if part_label else sec["title"]
+            sub_t = _extract_slice_subheading(excerpt, sec["title"], part_idx) if cnt > 1 else sec["title"]
+            # Avoid exact duplicate titles across consecutive pages of the same section
+            if sub_t.lower() in used_titles:
+                alt = next(
+                    (
+                        ln.strip(" •-*–—:")
+                        for ln in excerpt.splitlines()
+                        if 8 <= len(ln.strip()) <= 48
+                        and "---" not in ln
+                        and not re.search(r"\bpage\s+\d+\b", ln, re.IGNORECASE)
+                        and ln.strip()[-1] not in ".!?,;:"
+                        and len(ln.strip().split()) <= 8
+                        and ln.strip()[0].isupper()
+                        and ln.strip().lower() not in used_titles
+                    ),
+                    "",
+                )
+                sub_t = alt[:60] if alt else sec["title"]
+            used_titles.add(sub_t.lower())
             allocated.append(
                 {
                     "story_id": sec["story_id"],
                     "chapter": sec["title"],
-                    "title": scene_title,
+                    "title": sub_t,
                     "part_index": part_idx,
                     "part_total": cnt,
                     "source_excerpt": excerpt or sec["text"],
@@ -443,7 +528,9 @@ async def analyze_book_source(book: BookProject, combined_text: str) -> SourceAn
             else:
                 book.config.title = str(ai_json.get("main_topic", "Educational Workbook"))[:180]
         if not book.config.subtitle and ai_json.get("suggested_subtitle"):
-            book.config.subtitle = str(ai_json["suggested_subtitle"])[:180]
+            sub_clean = re.sub(r"\s*[—–\-]\s*rewritten\s+in\b.*$", "", str(ai_json["suggested_subtitle"]), flags=re.IGNORECASE)
+            sub_clean = re.sub(r"\s*\(\s*(?:class|grade)\s*\d+\s*\)\s*$", "", sub_clean, flags=re.IGNORECASE).strip()
+            book.config.subtitle = sub_clean[:180]
         if (not book.config.subject or book.config.subject == "General Education") and ai_json.get("suggested_subject"):
             book.config.subject = str(ai_json["suggested_subject"])[:120]
         if book.config.author in ("", "AI Educational Book Studio") and ai_json.get("suggested_author"):
@@ -645,9 +732,21 @@ async def generate_book_outline(
             f"- {s['story_id']}: {s['title']} ({len(s['text'].split())} words)"
             for s in detected_sections
         ]
-        sections_summary = "Sequential Script Sections (keep in exact order):\n" + "\n".join(lines) + "\n"
+        sections_summary = (
+            f"Sequential Script Sections — ALL {len(detected_sections)} MUST appear in order with at least 1 page each "
+            f"(longer sections like Exercises need 2-4 pages):\n" + "\n".join(lines) + "\n"
+        )
 
-    script_excerpt = script_text_full[:12000]
+    stripped_script = _strip_teacher_answer_key(script_text_full)
+    if len(stripped_script) <= 28000:
+        script_excerpt = stripped_script
+    elif detected_sections:
+        per_sec = max(500, 26000 // max(1, len(detected_sections)))
+        script_excerpt = "\n\n".join(
+            f"## {s['title']}\n{s['text'][:per_sec]}" for s in detected_sections
+        )
+    else:
+        script_excerpt = stripped_script[:28000]
     user_prompt = (
         f"Title: {book.config.title}\n"
         f"Subject: {book.config.subject}\n"
@@ -721,33 +820,74 @@ async def generate_book_outline(
 
         # Ensure sequential story alignment & source_excerpt scoping whenever multi-section scripts exist
         if detected_sections:
-            body_indices = [
-                i for i, sp in enumerate(specs)
-                if sp.page_type not in (PageType.COVER, PageType.TABLE_OF_CONTENTS, PageType.BACK_COVER, PageType.ANSWER_KEY, PageType.REVISION)
-                and "copyright" not in (sp.title or "").lower()
-            ]
+            # Guarantee every detected section receives at least 1 page (and dense sections 250+ words get >= 2 slots in Auto mode)
+            def _is_body_spec(sp: OutlinePageSpec) -> bool:
+                return (
+                    sp.page_type not in (PageType.COVER, PageType.TABLE_OF_CONTENTS, PageType.BACK_COVER, PageType.ANSWER_KEY, PageType.REVISION)
+                    and "copyright" not in (sp.title or "").lower()
+                    and "answer key" not in (sp.title or "").lower()
+                    and "answer key" not in (sp.chapter or "").lower()
+                )
+
+            min_body_needed = sum(
+                (2 if (is_auto and len(sec["text"].split()) >= 250 and len(detected_sections) <= 14) else 1)
+                for sec in detected_sections
+            )
+            min_body_needed = min(min_body_needed, 32)
+            body_indices = [i for i, sp in enumerate(specs) if _is_body_spec(sp)]
+            if is_auto and len(body_indices) < max(len(detected_sections), min_body_needed):
+                # Append placeholder body specs before back_cover so NO later part (Challenge/Project/Exercises/Reflect) is ever dropped
+                insert_at = next(
+                    (i for i, sp in enumerate(specs) if sp.page_type == PageType.BACK_COVER),
+                    len(specs),
+                )
+                deficit = max(len(detected_sections), min_body_needed) - len(body_indices)
+                for extra_i in range(deficit):
+                    specs.insert(
+                        insert_at + extra_i,
+                        OutlinePageSpec(
+                            page_number=len(specs) + 1,
+                            page_type=PageType.EXPLANATION,
+                            title=f"Activity Page {extra_i + 1}",
+                            chapter="",
+                            content_description="Complete sequential content and activities from the supplied script section.",
+                            design_purpose="Preserve every supplied section cleanly without omission.",
+                            requires_illustration=False,
+                            requires_diagram=False,
+                            preferred_layout="activity_grid",
+                        ),
+                    )
+                body_indices = [i for i, sp in enumerate(specs) if _is_body_spec(sp)]
             if body_indices:
                 allocs = _allocate_pages_across_sections(detected_sections, len(body_indices))
-                sec_titles_low = {s["title"].lower() for s in detected_sections}
                 for pos, alloc in zip(body_indices, allocs):
                     sp = specs[pos]
-                    # Always follow the sequential detected section allocation so no two chapters
-                    # ever accidentally receive the same duplicated source_excerpt.
                     sp.chapter = alloc["chapter"]
                     sp.story_id = alloc["story_id"]
-                    sp.source_excerpt = alloc["source_excerpt"]
-                    # Replace generic analytical or mismatched titles with the clear section title
+                    sp.source_excerpt = _strip_teacher_answer_key(alloc["source_excerpt"] or "").strip()
                     t_low = (sp.title or "").lower()
+                    # Disable AI raster image when excerpt asks for exact countable quantities (dots, seats, abacus values)
+                    ex_low = (sp.source_excerpt or "").lower()
+                    if sp.page_type != PageType.COVER and re.search(
+                        r"\b(rows?\s+of\s+\d+\s+dots|seats?\s+in\s+the\s+picture|cinema\s+picture|count\s+and\s+write\s+the\s+number\s+of\s+columns|spike\s+abacus|t\s+has\s+\d+\s+beads)\b",
+                        ex_low,
+                    ):
+                        sp.requires_illustration = False
                     if (
                         "analysis" in t_low
                         or "symbolism" in t_low
                         or "plot structure" in t_low
                         or "setting descriptions" in t_low
+                        or "teacher's note" in t_low
+                        or "part " in t_low and " of " in t_low
+                        or t_low.startswith("activity page ")
+                        or t_low.strip() == (sp.chapter or "").strip().lower()
                         or not any(w in t_low for w in alloc["chapter"].lower().split() if len(w) > 3)
                     ):
                         sp.title = alloc["title"]
                         sp.content_description = (
-                            f"Sequential content ({alloc['title']}) from '{alloc['chapter']}' only."
+                            f"Sequential content ('{alloc['title']}') from '{alloc['chapter']}' only. "
+                            "Preserve all tables, exercises, and exact given statements verbatim (no teacher notes cards)."
                         )
 
         # Always order: Cover (1) -> Table of Contents (2) -> Body pages (3..N-1) -> Back Cover (N)
@@ -760,7 +900,21 @@ async def generate_book_outline(
             if s.page_type not in (PageType.COVER, PageType.TABLE_OF_CONTENTS, PageType.BACK_COVER, PageType.ANSWER_KEY)
             and "answer key" not in (s.title or "").lower()
             and "answer key" not in (s.chapter or "").lower()
+            and "answer key" not in (s.content_description or "").lower()
+            and "correct answers for teacher" not in (s.design_purpose or "").lower()
         ]
+        # Always guarantee a Table of Contents right after Cover when the book has >= 6 pages
+        if not tocs and len(covers + bodies + backs) >= 6:
+            tocs = [
+                OutlinePageSpec(
+                    page_number=2,
+                    page_type=PageType.TABLE_OF_CONTENTS,
+                    title="Table of Contents",
+                    chapter="Front Matter",
+                    content_description="Index of chapters, topics, and page ranges.",
+                    design_purpose="Clean table of contents listing every section and its page range.",
+                )
+            ]
         specs = covers + tocs + bodies + backs
         for idx, sp in enumerate(specs, start=1):
             sp.page_number = idx

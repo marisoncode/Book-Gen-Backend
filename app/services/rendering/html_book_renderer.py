@@ -18,11 +18,20 @@ from app.services.design.border_generator import build_border_inner_svg, get_bor
 
 
 def _clean_student_label(val: Any) -> str:
-    """Removes internal script-reference markers ('Part 1:', 'Unit 1:', '(Story)', 'Reading Page —') from student-facing UI."""
+    """Removes internal script-reference markers ('Part 1:', '— Part 1 of 3', '(Story)', 'Reading Page —') from student-facing UI."""
     s = str(val or "").strip()
     s = re.sub(r"^(?:PAGE|PART|SECTION|MODULE)\s+\d+\s*[–—\-:]\s*", "", s, flags=re.IGNORECASE)
     s = re.sub(r"^Reading\s+Page\s*[–—\-:]\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s*[–—\-:]\s*Part\s+\d+(?:\s+of\s+\d+)?\s*$", "", s, flags=re.IGNORECASE)
     s = re.sub(r"\s*\((?:story|worksheet|activity|dialogue|prompting|notes?|ref(?:erence)?)\)\s*$", "", s, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", s).strip(" –—-:")
+
+
+def _clean_cover_subtitle(raw: str) -> str:
+    """Strips internal drafting annotations (e.g. '— rewritten in the NCERT flow: ... (Class 2)') from cover subtitles."""
+    s = str(raw or "").strip()
+    s = re.sub(r"\s*[—–\-]\s*rewritten\s+in\b.*$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s*\(\s*(?:class|grade)\s*\d+\s*\)\s*$", "", s, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", s).strip(" –—-:")
 
 
@@ -59,17 +68,38 @@ def _slot_height_px(slot_size: str, base_px: int = 210) -> int:
     return base_px
 
 
-def _render_image_block(block: ContentBlock, project_dir: Optional[Path], base_px: int = 285) -> str:
+def _is_legacy_placeholder_svg(svg_text: str) -> bool:
+    return (
+        '<circle cx="120" cy="160" r="65"' in svg_text
+        and '<rect x="165" y="75" width="190" height="150"' in svg_text
+    )
+
+
+def _render_image_block(
+    block: ContentBlock,
+    project_dir: Optional[Path],
+    base_px: int = 285,
+    primary: str = "#1B7F5C",
+    secondary: str = "#F59E0B",
+) -> str:
     h_px = _slot_height_px(block.slot_size, base_px)
     if block.svg_markup:
-        svg = block.svg_markup.replace("<svg ", '<svg style="width:100%;height:100%;max-height:100%;display:block" ', 1)
+        raw_svg = block.svg_markup
+        if _is_legacy_placeholder_svg(raw_svg):
+            from app.services.assets.svg_illustrations import build_illustration_svg
+            raw_svg = build_illustration_svg("default_flow", primary_color=primary, secondary_color=secondary)
+        svg = raw_svg.replace("<svg ", '<svg style="width:100%;height:100%;max-height:100%;display:block" ', 1)
         return f'<div class="media-frame" style="height:{h_px}px">{svg}</div>'
     if block.asset_path and project_dir:
         f = project_dir / block.asset_path
         if f.exists():
             ext = f.suffix.lower()
             if ext == ".svg":
-                svg = f.read_text(encoding="utf-8").replace(
+                raw_svg = f.read_text(encoding="utf-8")
+                if _is_legacy_placeholder_svg(raw_svg):
+                    from app.services.assets.svg_illustrations import build_illustration_svg
+                    raw_svg = build_illustration_svg("default_flow", primary_color=primary, secondary_color=secondary)
+                svg = raw_svg.replace(
                     "<svg ", '<svg style="width:100%;height:100%;max-height:100%;display:block" ', 1
                 )
                 return f'<div class="media-frame" style="height:{h_px}px">{svg}</div>'
@@ -82,6 +112,101 @@ def _render_image_block(block: ContentBlock, project_dir: Optional[Path], base_p
                     f'style="width:auto;max-width:100%;height:auto;max-height:{h_px}px;object-fit:contain;border-radius:10px;display:block;" /></div>'
                 )
     return ""
+
+
+def _esc_keeping_wb_spans(val: Any) -> str:
+    """Escapes arbitrary text while preserving safe print-ready workbook HTML spans emitted by the generator."""
+    s = _esc(val)
+    # Restore only safe empty/wrapper wb-* tags (zero script/style/event attributes allowed)
+    s = s.replace('&lt;span class=&quot;wb-blank&quot;&gt;&lt;/span&gt;', '<span class="wb-blank"></span>')
+    s = s.replace('&lt;span class=&quot;wb-chk&quot;&gt;&lt;/span&gt;', '<span class="wb-chk"></span>')
+    s = s.replace('&lt;span class=&quot;wb-radio&quot;&gt;&lt;/span&gt;', '<span class="wb-radio"></span>')
+    s = s.replace('&lt;span class=&quot;wb-num-box&quot;&gt;&lt;/span&gt;', '<span class="wb-num-box"></span>')
+    s = s.replace('&lt;span class=&quot;wb-choice&quot;&gt;', '<span class="wb-choice">')
+    s = re.sub(
+        r'(<span class="wb-choice">.*?)(&lt;/span&gt;)',
+        r'\1</span>',
+        s,
+        flags=re.DOTALL,
+    )
+    return s
+
+
+def _parse_structured_practice_item(it: Any) -> Any:
+    """Parses dict objects or stringified Python dict literals (e.g. \"{'type': 'activity', ...}\") safely."""
+    if isinstance(it, dict):
+        return it
+    if isinstance(it, str):
+        st = it.strip()
+        if st.startswith("{") and st.endswith("}") and ("'type'" in st or '"type"' in st or "'question'" in st or "'statement'" in st or "'title'" in st):
+            try:
+                import ast
+                parsed = ast.literal_eval(st)
+                if isinstance(parsed, dict):
+                    return parsed
+            except Exception:
+                pass
+    return it
+
+
+def _render_structured_practice_dict_html(d: Dict[str, Any]) -> tuple[str, str]:
+    """Converts a structured practice_items dict into clean, print-ready student HTML (never raw dict repr)."""
+    parts: List[str] = []
+    plain_bits: List[str] = []
+
+    title = str(d.get("title") or "").strip()
+    if title:
+        parts.append(f'<div style="font-weight:800;color:#1E1B4B;margin-bottom:0.8mm;">{_esc(title)}</div>')
+        plain_bits.append(title)
+
+    for key in ("instructions", "text", "prompt"):
+        val = str(d.get(key) or "").strip()
+        if val:
+            parts.append(f'<div style="margin-bottom:0.8mm;">{_esc_keeping_wb_spans(val)}</div>')
+            plain_bits.append(val)
+
+    qs = d.get("questions")
+    if isinstance(qs, list) and qs:
+        lis = []
+        for q in qs:
+            q_str = str(q.get("question", q) if isinstance(q, dict) else q).strip()
+            if q_str:
+                lis.append(f'<li>{_esc_keeping_wb_spans(q_str)}</li>')
+                plain_bits.append(q_str)
+        if lis:
+            parts.append(f'<ol style="margin:0.8mm 0;padding-left:5mm;">{"".join(lis)}</ol>')
+
+    sub_items = d.get("items")
+    if isinstance(sub_items, list) and sub_items:
+        lis = []
+        for si in sub_items:
+            if isinstance(si, dict):
+                st_txt = str(si.get("statement") or si.get("question") or si.get("prompt") or si.get("text") or "").strip()
+                opts = si.get("options") if isinstance(si.get("options"), list) else []
+                opt_html = ""
+                if opts:
+                    opt_bits = [f'<span class="wb-choice">{_esc_keeping_wb_spans(o)}</span>' for o in opts if str(o).strip()]
+                    opt_html = f'<div class="wb-opt-row">{"".join(opt_bits)}</div>'
+                elif "question" in si and st_txt:
+                    opt_html = ' <span class="wb-blank"></span>'
+                if st_txt:
+                    lis.append(f'<li>{_esc_keeping_wb_spans(st_txt)}{opt_html}</li>')
+                    plain_bits.append(st_txt)
+            else:
+                s_val = str(si or "").strip()
+                if s_val:
+                    lis.append(f'<li>{_esc_keeping_wb_spans(s_val)}</li>')
+                    plain_bits.append(s_val)
+        if lis:
+            parts.append(f'<ol style="margin:0.8mm 0;padding-left:5mm;">{"".join(lis)}</ol>')
+
+    opts_top = d.get("options")
+    if isinstance(opts_top, list) and opts_top:
+        opt_bits = [f'<span class="wb-choice"><span class="wb-radio"></span> {_esc_keeping_wb_spans(o)}</span>' for o in opts_top if str(o).strip()]
+        if opt_bits:
+            parts.append(f'<div class="wb-opt-row">{"".join(opt_bits)}</div>')
+
+    return "".join(parts), " ".join(plain_bits)
 
 
 def _render_block_html(
@@ -124,16 +249,20 @@ def _render_block_html(
     if bt == BlockType.IMAGE_SLOT:
         if not allow_image:
             return ""
-        bpx = 350 if (block.data or {}).get("is_cover") else 260
-        media = _render_image_block(block, project_dir, base_px=bpx)
+        bpx = 280 if (block.data or {}).get("is_cover") else 255
+        media = _render_image_block(block, project_dir, base_px=bpx, primary=primary, secondary=secondary)
         if not media:
             return ""
         cap = f'<div class="media-caption">{_esc(block.title)}</div>' if block.title else ""
         return f'<div class="media-wrap">{cap}{media}</div>'
 
     if bt == BlockType.CALLOUT:
-        prefix = f"<strong>{_esc(block.title)}:</strong> " if block.title else ""
-        return f'<div class="callout">{prefix}{_esc(block.text)}</div>'
+        t_clean = str(block.title or "").strip().rstrip(":")
+        body_clean = str(block.text or "").strip()
+        if t_clean and body_clean.lower().startswith(t_clean.lower() + ":"):
+            body_clean = body_clean[len(t_clean) + 1:].strip()
+        prefix = f"<strong>{_esc(t_clean)}:</strong> " if t_clean else ""
+        return f'<div class="callout">{prefix}{_esc(body_clean)}</div>'
 
     if bt == BlockType.TOC_LIST:
         toc_entries = group_toc_entries(all_pages)
@@ -198,16 +327,38 @@ def _render_block_html(
         items_list = block.items or []
         cards = []
         for idx, it in enumerate(items_list, start=1):
-            raw_txt = it.get("prompt", it) if isinstance(it, dict) else it
-            raw_txt = re.sub(r"^\s*\d+\s*[.)]\s*", "", str(raw_txt).strip())
+            parsed = _parse_structured_practice_item(it)
+            if isinstance(parsed, dict):
+                body_html, plain_for_widget = _render_structured_practice_dict_html(parsed)
+                if not body_html:
+                    continue
+                low_txt = plain_for_widget.lower()
+                widget_html = ""
+                if any(w in low_txt for w in ("draw ", "sketch ", "colour ", "color ", "stick beads")) and "wb-draw-box" not in body_html and "wb-blank" not in body_html:
+                    widget_html = '<div class="draw-box">Draw / Show here</div>'
+                elif parsed.get("type") == "discussion" or ("why " in low_txt or "how " in low_txt):
+                    if "wb-blank" not in body_html and "wb-choice" not in body_html:
+                        widget_html = '<div class="write-lines write-lines-plain"><span></span><span></span></div>'
+                cards.append(
+                    f'<div class="activity-card">'
+                    f'<div class="act-head"><span class="act-num-pill">{idx}</span><div class="act-body">{body_html}</div></div>'
+                    f'{widget_html}'
+                    f'</div>'
+                )
+                continue
+            raw_txt = re.sub(r"^\s*\d+\s*[.)]\s*", "", str(parsed).strip())
+            if not raw_txt:
+                continue
             low_txt = raw_txt.lower()
-            p_txt = _esc(raw_txt)
-            suffix = ' <span class="tf-badge">[ True / False ]</span>' if bt == BlockType.TRUE_FALSE else ""
+            p_txt = _esc_keeping_wb_spans(raw_txt)
+            suffix = ' <span class="tf-badge">[ True / False ]</span>' if (bt == BlockType.TRUE_FALSE and "true" not in low_txt) else ""
             widget_html = ""
-            if any(w in low_txt for w in ("draw ", "sketch ", "colour ", "color ")) and "____" not in raw_txt:
+            if any(w in low_txt for w in ("draw ", "sketch ", "colour ", "color ")) and "____" not in raw_txt and "wb-blank" not in raw_txt:
                 widget_html = '<div class="draw-box">Draw / Colour here</div>'
             elif "____" in raw_txt or any(w in low_txt for w in ("write a sentence", "dictation")):
-                widget_html = '<div class="write-lines"><span></span><span></span></div>'
+                is_prose_q = any(w in low_txt for w in ("what happens", "why ", "how ", "explain", "describe", "one sentence"))
+                wl_cls = "write-lines write-lines-plain" if is_prose_q else "write-lines"
+                widget_html = f'<div class="{wl_cls}"><span></span><span></span></div>'
             elif "☐" in raw_txt or "tick" in low_txt:
                 widget_html = '<div class="check-row"><span class="chk-box"></span><span>Done / Checked</span></div>'
             cards.append(
@@ -331,8 +482,8 @@ def _typo_css_props(grp: Dict[str, Any], *, font_scale_override: Optional[str] =
     )
 
 
-def _build_local_font_faces() -> str:
-    """Embeds local font files via @font-face (zero CDN dependency), including Nirmala.ttc for Tamil/Hindi."""
+def _build_local_font_faces(for_web_preview: bool = False) -> str:
+    """Embeds local font files via @font-face (zero CDN dependency), including Fredoka, Andika, and Nirmala.ttc."""
     rules: List[str] = []
     # Check local project fonts directory first (backend/app/static/fonts & backend/assets/fonts)
     for repo_fonts in (
@@ -340,26 +491,43 @@ def _build_local_font_faces() -> str:
         Path(__file__).resolve().parents[3] / "assets" / "fonts",
     ):
         if repo_fonts.exists():
-            for fp in repo_fonts.iterdir():
-                if fp.suffix.lower() in (".ttf", ".otf", ".woff2", ".woff"):
+            for fp in sorted(repo_fonts.iterdir()):
+                if fp.suffix.lower() not in (".ttf", ".otf", ".woff2", ".woff"):
+                    continue
+                stem_low = fp.stem.lower()
+                src_url = f"/fonts/{fp.name}" if for_web_preview else fp.resolve().as_uri()
+                if stem_low == "fredoka":
+                    rules.append(
+                        f'@font-face {{ font-family: "Fredoka"; src: url("{src_url}") format("truetype"); font-weight: 300 700; font-style: normal; font-display: swap; }}'
+                    )
+                elif stem_low == "andika-regular":
+                    rules.append(
+                        f'@font-face {{ font-family: "Andika"; src: url("{src_url}") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }}'
+                    )
+                elif stem_low == "andika-bold":
+                    rules.append(
+                        f'@font-face {{ font-family: "Andika"; src: url("{src_url}") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }}'
+                    )
+                else:
                     fam = fp.stem.replace("-", " ").replace("_", " ")
                     rules.append(
-                        f'@font-face {{ font-family: "{_esc(fam)}"; src: url("{fp.resolve().as_uri()}"); font-display: block; }}'
+                        f'@font-face {{ font-family: "{_esc(fam)}"; src: url("{src_url}"); font-display: swap; }}'
                     )
 
-    win_fonts = Path(r"C:\Windows\Fonts")
-    system_map = [
-        ("Arial", win_fonts / "arial.ttf", "normal"),
-        ("Arial", win_fonts / "arialbd.ttf", "bold"),
-        ("Georgia", win_fonts / "georgia.ttf", "normal"),
-        ("Georgia", win_fonts / "georgiab.ttf", "bold"),
-        ("Nirmala UI", win_fonts / "Nirmala.ttc", "normal"),
-    ]
-    for fam, fp, weight in system_map:
-        if fp.exists():
-            rules.append(
-                f'@font-face {{ font-family: "{fam}"; src: url("{fp.as_uri()}"); font-weight: {weight}; font-display: block; }}'
-            )
+    if not for_web_preview:
+        win_fonts = Path(r"C:\Windows\Fonts")
+        system_map = [
+            ("Arial", win_fonts / "arial.ttf", "normal"),
+            ("Arial", win_fonts / "arialbd.ttf", "bold"),
+            ("Georgia", win_fonts / "georgia.ttf", "normal"),
+            ("Georgia", win_fonts / "georgiab.ttf", "bold"),
+            ("Nirmala UI", win_fonts / "Nirmala.ttc", "normal"),
+        ]
+        for fam, fp, weight in system_map:
+            if fp.exists():
+                rules.append(
+                    f'@font-face {{ font-family: "{fam}"; src: url("{fp.as_uri()}"); font-weight: {weight}; font-display: block; }}'
+                )
     return "\n    ".join(rules)
 
 
@@ -372,7 +540,7 @@ def _html_lang_code(language: str) -> str:
     return "en"
 
 
-def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False) -> str:
+def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False, for_web_preview: bool = False) -> str:
     tokens = resolve_design_tokens(book)
     theme = tokens["theme"]
     primary = theme["primary_color"]
@@ -461,32 +629,54 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     if is_language_subj:
         write_lines_css = """
     .write-lines {
-      margin-top: 2mm;
+      position: relative;
+      margin-top: 5.2mm;
       display: flex;
       flex-direction: column;
-      gap: 2.2mm;
-      border-top: 1.5px solid #DC2626;
-      border-bottom: 1.5px solid #DC2626;
-      padding: 2mm 0;
+      gap: 3.8mm;
+      border-top: 1.6px solid #DC2626;
+      border-bottom: 1.6px solid #DC2626;
+      padding: 3mm 0;
+      background: #FFFFFF;
+    }
+    .write-lines::before {
+      content: "Write:";
+      position: absolute;
+      top: -4.2mm;
+      left: 0;
+      font-size: 7.4pt;
+      font-weight: 800;
+      color: #475569;
     }
     .write-lines span {
       display: block;
       height: 0;
-      border-bottom: 1px dashed #93C5FD;
+      border-bottom: 1.2px dashed #3B82F6;
     }"""
     elif is_math_subj:
         write_lines_css = """
     .write-lines {
-      margin-top: 1.5mm;
-      height: 12mm;
-      border: 1px solid #94A3B8;
+      position: relative;
+      margin-top: 5.5mm;
+      height: 21mm;
+      border: 1.5px solid #334155;
       border-radius: 6px;
-      background-color: #F8FAFC;
+      background-color: #FFFFFF;
       background-image:
-        linear-gradient(to right, #BFDBFE 1px, transparent 1px),
-        linear-gradient(to bottom, #BFDBFE 1px, transparent 1px);
-      background-size: 6mm 6mm;
+        linear-gradient(to right, #93C5FD 1px, transparent 1px),
+        linear-gradient(to bottom, #93C5FD 1px, transparent 1px);
+      background-size: 7mm 7mm;
       padding: 0;
+    }
+    .write-lines::before {
+      content: "Working space (1 digit per box)";
+      position: absolute;
+      top: -4.4mm;
+      left: 0;
+      font-size: 7.4pt;
+      font-weight: 700;
+      color: #475569;
+      letter-spacing: 0.01em;
     }
     .write-lines + .write-lines {
       margin-top: 0;
@@ -496,22 +686,64 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       border-bottom-left-radius: 6px;
       border-bottom-right-radius: 6px;
     }
+    .write-lines + .write-lines::before {
+      content: none;
+    }
     .write-lines span {
       display: none;
+    }
+    .write-lines.write-lines-plain {
+      margin-top: 2mm !important;
+      height: auto !important;
+      border: 1.3px solid #CBD5E1 !important;
+      border-radius: 8px !important;
+      background: #FFFFFF !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 7.5mm !important;
+      padding: 6mm 3.5mm 3mm 3.5mm !important;
+    }
+    .write-lines.write-lines-plain::before {
+      content: "Answer:";
+      position: absolute !important;
+      top: 1.2mm !important;
+      left: 3.5mm !important;
+      font-size: 7.6pt !important;
+      font-weight: 800 !important;
+      color: #475569 !important;
+      letter-spacing: 0.02em !important;
+    }
+    .write-lines.write-lines-plain span {
+      display: block !important;
+      height: 0 !important;
+      border-bottom: 1.35px solid #475569 !important;
     }"""
     else:
         write_lines_css = """
     .write-lines {
+      position: relative;
       margin-top: 2mm;
       display: flex;
       flex-direction: column;
-      gap: 4.5mm;
-      padding: 2.5mm 0 1mm 0;
+      gap: 7.5mm;
+      border: 1.3px solid #CBD5E1;
+      border-radius: 8px;
+      background: #FFFFFF;
+      padding: 6mm 3.5mm 3mm 3.5mm;
+    }
+    .write-lines::before {
+      content: "Answer:";
+      position: absolute;
+      top: 1.2mm;
+      left: 3.5mm;
+      font-size: 7.6pt;
+      font-weight: 800;
+      color: #475569;
     }
     .write-lines span {
       display: block;
       height: 0;
-      border-bottom: 1.2px solid #94A3B8;
+      border-bottom: 1.35px solid #475569;
     }"""
     header_css = (
         f"padding: 2mm 0 3mm 0; border-bottom: 2px solid {primary}; margin-bottom: {sec_gap}mm;"
@@ -521,7 +753,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
         else f"padding: 3mm 5mm; border-radius: 8px; background: {surface}; border: 1px solid {primary}35; border-left: 5px solid {primary}; margin-bottom: {sec_gap}mm;"
     )
 
-    font_faces = _build_local_font_faces()
+    font_faces = _build_local_font_faces(for_web_preview=for_web_preview)
     return f"""
     {font_faces}
     @page {{
@@ -675,11 +907,11 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     }}
     .book-page.is-continuation .page-header h1,
     .book-page.is-continuation .page-header .page-title {{
-      font-size: 9.5pt;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      font-weight: 600;
-      color: #64748B;
+      font-size: {min(22.0, float(typo["chapter_title"]["font_size"]) * 0.85):g}pt;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 700;
+      color: #0F172A;
     }}
     .book-page.is-story:not(.is-continuation) .page-header {{
       margin-bottom: {sec_gap}mm;
@@ -1180,17 +1412,19 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 24px;
-      height: 24px;
-      padding: 0 6px;
+      min-width: {"20px" if getattr(book.config, "activity_number_style", "square") == "bold" else "26px"};
+      height: 26px;
+      padding: {"0 2px" if getattr(book.config, "activity_number_style", "square") == "bold" else "0 6px"};
       flex-shrink: 0;
       margin-right: 6px;
-      background: {"transparent" if getattr(book.config, "activity_number_style", "circle") == "bold" else primary};
-      color: {primary if getattr(book.config, "activity_number_style", "circle") == "bold" else _contrast_text(primary)};
-      border-radius: {"0" if getattr(book.config, "activity_number_style", "circle") == "bold" else ("6px" if getattr(book.config, "activity_number_style", "circle") == "square" else "999px")};
-      border: {"2px solid #1E1B4B" if getattr(book.config, "activity_number_style", "circle") == "square" else "none"};
-      box-shadow: {"0 2px 0 #1E1B4B" if getattr(book.config, "activity_number_style", "circle") == "square" else "none"};
-      font-weight: 800;
+      font-family: "Fredoka", "{_esc(h_font)}", sans-serif;
+      font-size: 13.5pt;
+      background: {"transparent" if getattr(book.config, "activity_number_style", "square") == "bold" else "var(--badge-clr, " + primary + ")"};
+      color: {"var(--badge-clr, " + primary + ")" if getattr(book.config, "activity_number_style", "square") == "bold" else _contrast_text(primary)};
+      border-radius: {"0" if getattr(book.config, "activity_number_style", "square") == "bold" else ("7px" if getattr(book.config, "activity_number_style", "square") == "square" else "999px")};
+      border: {"2px solid #1E1B4B" if getattr(book.config, "activity_number_style", "square") == "square" else "none"};
+      box-shadow: {"0 2px 0 #1E1B4B" if getattr(book.config, "activity_number_style", "square") == "square" else "none"};
+      font-weight: {"800" if getattr(book.config, "activity_number_style", "square") == "bold" else "700"};
     }}
     img.fluent-emoji {{
       height: {max(22, int(getattr(book.config, "emoji_size", 26) or 26))}px;
@@ -1217,9 +1451,40 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     .ai-custom-page label[style*="background: #FEF9E7"] img.fluent-emoji,
     .ai-custom-page div[style*="text-align:center"] > img.fluent-emoji,
     .ai-custom-page div[style*="text-align: center"] > img.fluent-emoji {{
-      height: {max(40, int(getattr(book.config, "emoji_size", 26) or 26) + 18)}px;
-      width: {max(40, int(getattr(book.config, "emoji_size", 26) or 26) + 18)}px;
+      height: {min(36, max(28, int(getattr(book.config, "emoji_size", 26) or 26) + 8))}px;
+      width: {min(36, max(28, int(getattr(book.config, "emoji_size", 26) or 26) + 8))}px;
       margin: 2px auto;
+    }}
+    /* Prevent emoji-stack tiles (e.g. 10 red dots) from turning into 440px vertical towers */
+    .wb-stack-row {{
+      display: flex !important;
+      flex-direction: row !important;
+      flex-wrap: wrap !important;
+      justify-content: center !important;
+      align-items: center !important;
+      gap: 3px !important;
+      width: 100% !important;
+    }}
+    .wb-tile.wb-tile-stack img.fluent-emoji {{
+      height: 15px !important;
+      width: 15px !important;
+      margin: 1px !important;
+      display: inline-block !important;
+    }}
+    .wb-tile-grid.wb-tile-dense {{
+      grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+      gap: 1.4mm !important;
+      margin-top: 1mm !important;
+    }}
+    .wb-tile-grid.wb-tile-dense .wb-tile {{
+      padding: 1mm 0.8mm !important;
+      font-size: 8.5pt !important;
+      gap: 0.4mm !important;
+    }}
+    .wb-tile-grid.wb-tile-dense .wb-tile img.fluent-emoji {{
+      height: 20px !important;
+      width: 20px !important;
+      margin: 0 auto !important;
     }}
     .convo-avatar img.fluent-emoji {{
       height: 32px;
@@ -1230,8 +1495,35 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       height: 46px;
       width: 46px;
     }}
+    .wb-opt-row {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1.2mm 5mm;
+      margin-top: 1.2mm;
+    }}
+    .wb-compare-grid {{
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 1.6mm 4mm !important;
+      list-style-position: inside !important;
+      padding-left: 0 !important;
+    }}
+    .wb-compare-grid li {{
+      display: flex !important;
+      align-items: center !important;
+      gap: 2mm !important;
+      margin-bottom: 0 !important;
+    }}
+    .wb-choice {{
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+    }}
     .ai-custom-page, .ai-custom-page p, .ai-custom-page li, .ai-custom-page td, .ai-custom-page th, .ai-custom-page label {{
       {_typo_css_props(typo["paragraph"], font_scale_override="var(--body-pt, " + str(typo["paragraph"]["font_size"]) + "pt)")}
+      font-family: "{_esc(b_font)}", "Andika", "Noto Sans Tamil", "Noto Sans Devanagari", "Nirmala UI", sans-serif;
       line-height: var(--line-h, {float(typo["paragraph"]["line_height"]):g});
       color: #1E293B;
     }}
@@ -1241,11 +1533,11 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     }}
     {"" if getattr(book.config, "card_style", "left_accent") == "left_accent" else f'''
     .ai-custom-page > div[style*="border-radius"] {{
-      border-left: none;
-      {"border: 2px solid " + primary + "; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
-      {"border-top: 5px solid " + primary + "; border-left: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
-      {"border: 1.5px solid " + primary + "40; background: " + primary + "0F;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
-      {"border: 2px dashed " + primary + "; background: #FFFFFF;" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
+      {"border: 2px solid " + primary + " !important; background: #FFFFFF !important;" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
+      {"border-top: 5.5px solid " + primary + " !important; border-left: 1px solid #E2E8F0 !important; border-right: 1px solid #E2E8F0 !important; border-bottom: 1px solid #E2E8F0 !important; background: #FFFFFF !important;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
+      {"border: 1.5px solid " + primary + "45 !important; background: " + primary + "10 !important;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
+      {"border: 2px dashed " + primary + " !important; background: #FFFFFF !important;" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
+      padding: 2.2mm 3.8mm !important;
     }}
     '''}
     .toc-row {{
@@ -1294,18 +1586,18 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       flex: 1 1 auto;
     }}
     .draw-box {{
-      margin-top: 2.2mm;
-      height: 14mm;
-      border: 1.5px dashed #94A3B8;
+      margin-top: 2.4mm;
+      height: 26mm;
+      border: 1.6px dashed #64748B;
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.75);
+      background: #FFFFFF;
       display: flex;
-      align-items: flex-end;
-      justify-content: flex-end;
-      padding: 1.2mm 2.5mm;
-      font-size: 7.5pt;
-      color: #94A3B8;
-      font-weight: 600;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 1.8mm 3mm;
+      font-size: 7.8pt;
+      color: #475569;
+      font-weight: 700;
     }}
     {write_lines_css}
     .check-row {{
@@ -1401,29 +1693,32 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       vertical-align: middle;
     }}
     .wb-draw-box {{
-      margin-top: 2.5mm;
-      min-height: 22mm;
-      border: 1.8px dashed #94A3B8;
+      margin-top: 2.4mm;
+      min-height: 28mm;
+      border: 1.6px dashed #64748B;
       border-radius: 10px;
       background: #FFFFFF;
       display: flex;
-      align-items: flex-end;
-      justify-content: flex-end;
-      padding: 1.5mm 3mm;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 1.8mm 3.2mm;
       font-size: 8pt;
-      font-weight: 600;
-      color: #94A3B8;
+      font-weight: 700;
+      color: #475569;
+    }}
+    .wb-draw-box.wb-draw-box-lg {{
+      min-height: 46mm;
     }}
     .wb-story-box {{
       background: #FEF6EE;
       border-radius: 12px;
-      padding: 3mm 4.5mm;
+      padding: 3.5mm 4.5mm;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 4mm;
       margin-bottom: 2mm;
-      font-size: 12.5pt;
+      font-size: 15.5pt;
       line-height: 1.5;
       color: #1E1B4B;
     }}
@@ -1490,6 +1785,98 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       font-weight: 800;
       flex-shrink: 0;
       margin-right: 1px;
+    }}
+    .wb-word-cols-2 {{
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.4mm 9.5mm;
+      padding-left: 6.5mm;
+      margin: 1mm 0 1.4mm 0;
+    }}
+    .wb-word-cols-3 {{
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.2mm 7mm;
+      padding-left: 6.5mm;
+      margin: 1mm 0 1.4mm 0;
+    }}
+    .wb-h3-emoji img.fluent-emoji {{
+      height: 22px !important;
+      width: 22px !important;
+      vertical-align: -4px;
+      margin-right: 1px;
+    }}
+    .wb-tile-pic {{
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 1.2mm;
+    }}
+    .wb-tile-pic img.fluent-emoji {{
+      height: 44px !important;
+      width: 44px !important;
+    }}
+    .wb-tile-lbl {{
+      font-weight: 700;
+      color: #1E1B4B;
+      font-size: 11pt;
+    }}
+    .wb-emoji-strip {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2mm;
+      margin: 1.4mm 0 2mm 0;
+    }}
+    .wb-emoji-chip {{
+      display: inline-flex;
+      align-items: center;
+      gap: 1.6mm;
+      padding: 1mm 2.8mm;
+      border-radius: 10px;
+      background: #FEF9E7;
+      border: 1.2px solid #FDE68A;
+      font-weight: 700;
+      font-size: 10.2pt;
+      color: #1E1B4B;
+    }}
+    .wb-emoji-chip img.fluent-emoji {{
+      height: 24px !important;
+      width: 24px !important;
+    }}
+    .wb-li-row {{
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 3mm;
+      max-width: 100%;
+      vertical-align: top;
+    }}
+    .wb-li-emoji img.fluent-emoji {{
+      height: 26px !important;
+      width: 26px !important;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }}
+    .wb-li-emoji-sm img.fluent-emoji {{
+      height: 21px !important;
+      width: 21px !important;
+      vertical-align: -4px;
+      margin-left: 1.5mm;
+    }}
+    .wb-word-cols-2 li,
+    .wb-word-cols-3 li {{
+      margin-bottom: 0.4mm !important;
+      break-inside: avoid;
+    }}
+    .wb-story-compact .wb-story-box {{
+      padding: 1.9mm 3.6mm;
+      margin-bottom: 1.2mm;
+      font-size: 11.2pt;
+      line-height: 1.38;
+    }}
+    .wb-story-compact .wb-story-box img.fluent-emoji {{
+      height: 30px;
+      width: 30px;
     }}
     .wb-listen-row {{
       display: flex;
@@ -1559,20 +1946,144 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      gap: 3.8mm;
+      gap: 2.8mm;
       color: #1E293B;
     }}
-    /* Ensure top-level activity cards inside AI custom HTML are crisp white with 5px left stripe & soft shadow */
+    /* Ensure top-level activity cards inside AI custom HTML are crisp white (or soft_tint) with 5px left stripe & soft shadow */
     .ai-custom-page > div[style*="border-left"],
     .ai-custom-page > div.ai-card {{
-      background-color: #FFFFFF;
+      background: {primary + "10" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else "#FFFFFF"} !important;
       border-left-width: 5.5px;
       box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
       border-radius: 14px;
       margin-bottom: 0;
-      padding: 3.6mm 4.8mm;
+      padding: 2.6mm 4.2mm !important;
       break-inside: avoid;
       page-break-inside: avoid;
+    }}
+    /* Compact vertical rhythm only on genuinely dense pages (4+ cards, 2+ draw boxes, or 3+ write-lines) so nothing clips */
+    .ai-custom-page.is-compact-fit {{
+      gap: 1.5mm;
+    }}
+    .ai-custom-page.is-compact-fit > div[style*="border-left"],
+    .ai-custom-page.is-compact-fit > div.ai-card {{
+      padding: 1.6mm 3.2mm !important;
+    }}
+    .ai-custom-page.is-compact-fit p,
+    .ai-custom-page.is-compact-fit li {{
+      line-height: 1.24 !important;
+      margin-top: 0.2mm;
+      margin-bottom: 0.4mm;
+    }}
+    .ai-custom-page.is-compact-fit ol,
+    .ai-custom-page.is-compact-fit ul {{
+      margin-top: 0.4mm !important;
+      margin-bottom: 0.4mm !important;
+    }}
+    .ai-custom-page.is-compact-fit h3 {{
+      margin-bottom: 0.5mm !important;
+      font-size: 11.4pt !important;
+    }}
+    .ai-custom-page.is-compact-fit .wb-draw-box {{
+      min-height: 16mm;
+      margin-top: 1mm;
+    }}
+    .ai-custom-page.is-compact-fit .wb-draw-box.wb-draw-box-lg {{
+      min-height: 30mm;
+      margin-top: 1mm;
+    }}
+    .ai-custom-page.is-compact-fit .wb-emoji-strip {{
+      gap: 1.4mm;
+      margin: 0.8mm 0 1mm 0;
+    }}
+    .ai-custom-page.is-compact-fit .wb-emoji-chip {{
+      padding: 0.5mm 2mm;
+      font-size: 9.6pt;
+    }}
+    .ai-custom-page.is-compact-fit .wb-li-emoji img.fluent-emoji {{
+      height: 21px !important;
+      width: 21px !important;
+    }}
+    .ai-custom-page.is-compact-fit .write-lines {{
+      height: 13.5mm;
+      margin-top: 4mm !important;
+    }}
+    .ai-custom-page.is-compact-fit .write-lines.write-lines-plain {{
+      gap: 4.1mm !important;
+      padding: 3.8mm 2.8mm 1.5mm 2.8mm !important;
+      margin-top: 0.9mm !important;
+    }}
+    .ai-custom-page.is-compact-fit .write-lines.write-lines-plain::before {{
+      top: 0.8mm !important;
+      font-size: 7pt !important;
+    }}
+    .ai-custom-page.is-compact-fit svg[viewBox="0 0 100 98"] {{
+      width: 13.5mm !important;
+      height: 13.5mm !important;
+    }}
+    .ai-custom-page.is-compact-fit table th,
+    .ai-custom-page.is-compact-fit table td {{
+      padding: 0.55mm 1.4mm !important;
+      line-height: 1.14 !important;
+    }}
+    .ai-custom-page .wb-story-box {{
+      padding: 2mm 3.4mm;
+      margin-bottom: 1.2mm;
+      font-size: 12.2pt;
+      line-height: 1.38;
+    }}
+    .ai-custom-page .wb-story-box img.fluent-emoji {{
+      height: 30px;
+      width: 30px;
+    }}
+    .ai-custom-page .wb-draw-box {{
+      min-height: 28mm;
+      margin-top: 2mm;
+      padding: 1.8mm 3.2mm;
+    }}
+    .ai-custom-page .wb-draw-box.wb-draw-box-lg {{
+      min-height: 46mm;
+    }}
+    .ai-custom-page .wb-mini-tbl {{
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0;
+    }}
+    .ai-custom-page .wb-mini-tbl th,
+    .ai-custom-page .wb-mini-tbl td {{
+      padding: 0.7mm 1.5mm !important;
+      font-size: 8.6pt !important;
+      line-height: 1.18 !important;
+      border-bottom: 1px solid #E2E8F0;
+      text-align: center;
+    }}
+    .ai-custom-page .wb-mini-tbl th {{
+      background: #F1F5F9;
+      font-weight: 800;
+      color: #1E1B4B;
+    }}
+    .convo-list.convo-compact {{
+      gap: 2mm;
+    }}
+    .convo-list.convo-compact .convo-card {{
+      padding: 2mm 3.6mm;
+    }}
+    .convo-list.convo-compact .convo-avatar {{
+      width: 9.5mm;
+      height: 9.5mm;
+    }}
+    .convo-list.convo-compact .convo-avatar img.fluent-emoji {{
+      height: 24px;
+      width: 24px;
+    }}
+    .convo-list.convo-compact .convo-line {{
+      font-size: 12.2pt;
+      line-height: 1.36;
+    }}
+    .slot-hero.math-story-hero .media-frame,
+    .slot-hero.math-story-hero img {{
+      max-height: 50mm !important;
+      height: auto !important;
     }}
     .ai-custom-page [style*="border-radius:50%"],
     .ai-custom-page [style*="border-radius: 50%"] {{
@@ -1591,7 +2102,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       font-weight: {typo["section_heading"].get("font_weight", "700")};
       line-height: {float(typo["section_heading"].get("line_height", 1.25)):g};
       color: #1E1B4B;
-      margin: 0 0 2.2mm 0;
+      margin: 0 0 1.2mm 0;
       display: flex;
       align-items: center;
       flex-wrap: wrap;
@@ -1606,23 +2117,24 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       font-weight: {typo["paragraph"].get("font_weight", "normal")};
       line-height: var(--line-h, {float(typo["paragraph"]["line_height"]):g});
       margin-top: 0;
-      margin-bottom: 1.4mm;
+      margin-bottom: 0.9mm;
       color: #1E293B;
     }}
     .ai-custom-page ul {{
       list-style-type: disc;
       list-style-position: outside;
-      margin: 1.2mm 0 1.8mm 0;
+      margin: 0.6mm 0 0.9mm 0;
       padding-left: 6mm;
     }}
     .ai-custom-page ol {{
       list-style-type: decimal;
       list-style-position: outside;
-      margin: 1.2mm 0 1.8mm 0;
+      margin: 0.6mm 0 0.9mm 0;
       padding-left: 6mm;
     }}
     .ai-custom-page li {{
       display: list-item;
+      margin-bottom: 0.35mm;
     }}
     .ai-custom-page li::marker {{
       font-weight: 800;
@@ -1643,9 +2155,9 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       color: #475569;
     }}
     .ai-custom-page .write-lines {{
-      margin: {"1.5mm 0" if is_language_subj else ("0" if is_math_subj else "1.8mm 0")};
-      gap: {"2.6mm" if is_language_subj else "4.5mm"};
-      padding: {"2.2mm 0" if is_language_subj else ("0" if is_math_subj else "2mm 0 1mm 0")};
+      margin: {"5.2mm 0 1.5mm 0" if is_language_subj else ("5.5mm 0 1.5mm 0" if is_math_subj else "2mm 0 1.5mm 0")};
+      gap: {"3.8mm" if is_language_subj else "7.5mm"};
+      padding: {"3mm 0" if is_language_subj else ("0" if is_math_subj else "6mm 3.5mm 3mm 3.5mm")};
     }}
     .ai-custom-page table {{
       width: 100%;
@@ -1657,7 +2169,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     .ai-custom-page table th,
     .ai-custom-page table td {{
       border-bottom: 1px solid #E2E8F0;
-      padding: 2mm 2.5mm;
+      padding: 1.1mm 2mm !important;
+      line-height: 1.24 !important;
       vertical-align: middle;
     }}
     .ai-custom-page,
@@ -1693,6 +2206,18 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     .ai-custom-page [style*="display:flex"],
     .ai-custom-page [style*="display: flex"] {{
       flex-wrap: wrap;
+    }}
+    .ai-custom-page .wb-char-row {{
+      flex-wrap: nowrap !important;
+    }}
+    img.wb-char-3d,
+    .ai-custom-page img.wb-char-3d {{
+      background: transparent !important;
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      filter: none !important;
+      object-fit: contain;
     }}
     .ai-custom-page input {{
       min-width: 16mm;
@@ -1959,26 +2484,29 @@ def _render_single_page_inner(
             for b in migrated.blocks
             if b.block_type == BlockType.IMAGE_SLOT and (b.asset_path or b.svg_markup)
         )
-        sub_txt = _esc((book.config.subtitle or "").strip())
+        sub_txt = _esc(_clean_cover_subtitle(book.config.subtitle or ""))
         subtitle_html = (
-            f'<div style="font-size:15pt;font-weight:700;color:#1E293B;text-align:center;margin-top:2mm;">{sub_txt}</div>'
+            f'<div style="font-size:12.5pt;font-weight:700;color:#334155;text-align:center;margin-top:1.5mm;max-width:82%;line-height:1.32;">{sub_txt}</div>'
             if sub_txt else ""
         )
-        meta_line = f"{_esc(book.config.subject)} &nbsp;•&nbsp; {_esc(book.config.grade)} &nbsp;•&nbsp; {_esc(book.config.language)}"
+        meta_parts = [p for p in [book.config.subject, book.config.grade] if p and str(p).strip()]
+        if book.config.language and book.config.language.strip().lower() not in (book.config.subject or "").lower():
+            meta_parts.append(book.config.language.strip())
+        meta_line = " &nbsp;•&nbsp; ".join(_esc(p) for p in meta_parts)
         cards_html = (
-            '<div style="display:flex;justify-content:center;gap:6mm;margin-top:5mm;">'
-            f'<div style="background:#FFFFFF;border-radius:14px;padding:3.5mm 7mm;text-align:center;box-shadow:0 3px 10px rgba(15,23,42,0.10);min-width:46mm;">'
-            f'<div style="font-size:14pt;font-weight:800;color:{primary};">Concept</div>'
-            f'<div style="font-size:9pt;font-weight:700;color:#334155;">LESSONS</div>'
-            f'<div style="font-size:8pt;color:#64748B;">guided learning</div></div>'
-            f'<div style="background:#FFFFFF;border-radius:14px;padding:3.5mm 7mm;text-align:center;box-shadow:0 3px 10px rgba(15,23,42,0.10);min-width:46mm;">'
-            f'<div style="font-size:14pt;font-weight:800;color:{secondary};">Practice</div>'
-            f'<div style="font-size:9pt;font-weight:700;color:#334155;">ACTIVITIES</div>'
-            f'<div style="font-size:8pt;color:#64748B;">exercises &amp; check</div></div>'
+            '<div style="display:flex;justify-content:center;gap:6mm;margin-top:3.5mm;">'
+            f'<div style="background:#FFFFFF;border-radius:14px;padding:3mm 6.5mm;text-align:center;box-shadow:0 3px 10px rgba(15,23,42,0.10);min-width:44mm;">'
+            f'<div style="font-size:13.5pt;font-weight:800;color:{primary};">Concept</div>'
+            f'<div style="font-size:8.5pt;font-weight:700;color:#334155;">LESSONS</div>'
+            f'<div style="font-size:7.8pt;color:#64748B;">guided learning</div></div>'
+            f'<div style="background:#FFFFFF;border-radius:14px;padding:3mm 6.5mm;text-align:center;box-shadow:0 3px 10px rgba(15,23,42,0.10);min-width:44mm;">'
+            f'<div style="font-size:13.5pt;font-weight:800;color:{secondary};">Practice</div>'
+            f'<div style="font-size:8.5pt;font-weight:700;color:#334155;">ACTIVITIES</div>'
+            f'<div style="font-size:7.8pt;color:#64748B;">exercises &amp; check</div></div>'
             '</div>'
         )
         student_lines_html = (
-            '<div style="width:78%;margin:6mm auto 0 auto;display:flex;flex-direction:column;gap:4mm;font-size:11pt;font-weight:700;color:#1E293B;">'
+            '<div style="width:74%;margin:4.5mm auto 0 auto;display:flex;flex-direction:column;gap:3.2mm;font-size:10.5pt;font-weight:700;color:#1E293B;">'
             '<div style="display:flex;align-items:baseline;gap:3mm;"><span>My name</span><span style="flex:1;border-bottom:1.5px solid #1E293B;"></span></div>'
             '<div style="display:flex;align-items:baseline;gap:3mm;"><span>My class</span><span style="flex:1;border-bottom:1.5px solid #1E293B;"></span></div>'
             '</div>'
@@ -1986,12 +2514,12 @@ def _render_single_page_inner(
         return f"""
         <section class="book-page is-cover">
           {border_html}
-          <div class="book-page-inner" style="justify-content:center;align-items:center;text-align:center;gap:3mm;">
+          <div class="book-page-inner" style="justify-content:center;align-items:center;text-align:center;gap:2.5mm;padding-bottom:18mm;box-sizing:border-box;">
             {center_logo_html}
             <div style="font-size:11pt;font-weight:700;color:{secondary};letter-spacing:0.03em;">{meta_line}</div>
-            <h1 style="font-size:32pt;font-weight:800;color:{primary};line-height:1.15;margin:2mm 0 0 0;text-align:center;">{_esc(book.config.title)}</h1>
+            <h1 style="font-size:31pt;font-weight:800;color:{primary};line-height:1.14;margin:1.5mm 0 0 0;text-align:center;">{_esc(book.config.title)}</h1>
             {subtitle_html}
-            <div class="cover-img-box" style="display:flex;justify-content:center;align-items:center;margin:4mm auto 0 auto;">{cover_img_html}</div>
+            <div class="cover-img-box" style="display:flex;justify-content:center;align-items:center;margin:3mm auto 0 auto;max-height:78mm;overflow:hidden;">{cover_img_html}</div>
             {cards_html}
             {student_lines_html}
           </div>
@@ -2045,7 +2573,7 @@ def _render_single_page_inner(
         f'<div style="display:inline-block;background:{secondary};color:{_contrast_text(secondary)};'
         f'font-size:7.8pt;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;'
         f'padding:0.8mm 2.8mm;border-radius:999px;margin-bottom:1.2mm;">{chapter_label}</div>'
-        if (_is_lesson_hdr and chapter_label and chapter_label != "NONE") else ""
+        if (_is_lesson_hdr and chapter_label and chapter_label != "NONE" and _raw_chapter_clean.strip().lower() != _raw_heading.strip().lower()) else ""
     )
     _name_date_row = (
         '<div class="wb-name-bar">'
@@ -2090,9 +2618,11 @@ def _render_single_page_inner(
     cd = migrated.content_data or {}
     footer_note_raw = str(getattr(migrated, "teacher_tip", "") or cd.get("teacher_tip") or "").strip()
     if not footer_note_raw and tpl not in ("cover", "toc", "back_cover"):
+        _clean_tip_title = _clean_student_label(migrated.title) or migrated.title
         footer_note_raw = (
-            f"Guide the learner step by step through '{migrated.title}'. Read prompts aloud once, then let the child try independently."
+            f"Guide the learner step by step through '{_clean_tip_title}'. Read prompts aloud once, then let the child try independently."
         )
+    footer_note_raw = re.sub(r"\s*[–—\-]\s*Part\s+\d+\s+of\s+\d+", "", footer_note_raw, flags=re.IGNORECASE).strip()
     _footer_typo = _resolved_typography_map(
         book,
         book.config.heading_font or theme.get("heading_font", "Nunito"),
@@ -2335,22 +2865,48 @@ def _render_single_page_inner(
                     f'</div></div>'
                 )
             emoji_px = max(22, int(getattr(book.config, "emoji_size", 26) or 26))
+            is_math_story = any(k in subj_low for k in ("math", "abacus", "arith", "number", "geom", "algebra"))
+            math_story_visual = (
+                build_math_story_visual_html(convo_turns, primary=primary, secondary=secondary)
+                if is_math_story else ""
+            )
+            convo_cls = "convo-list convo-compact" if (math_story_visual or len(convo_turns) >= 5) else "convo-list"
             convo_block_html = _replace_emojis_with_fluent_3d(
-                f'<div class="convo-list">{"".join(convo_html_items)}</div>',
+                f'<div class="{convo_cls}">{"".join(convo_html_items)}</div>',
                 emoji_size_px=emoji_px,
             )
             layout_cls = "layout-text-focus"
-            story_img_html = f'<div class="slot-hero" style="max-height:74mm;display:flex;justify-content:center;align-items:center;">{aside_html}</div>' if aside_html.strip() else ""
-            body_html_content = f"{story_img_html}{convo_block_html}"
+            hero_h = "52mm" if math_story_visual else "74mm"
+            hero_cls = "slot-hero math-story-hero" if math_story_visual else "slot-hero"
+            if aside_html.strip():
+                story_img_html = f'<div class="{hero_cls}" style="max-height:{hero_h};overflow:hidden;display:flex;justify-content:center;align-items:center;">{aside_html}</div>'
+            else:
+                story_txt_blob = " ".join(
+                    [str(page.title or ""), str(page.chapter or "")]
+                    + [f"{t.get('speaker', '')} {t.get('line', '')}" for t in convo_turns]
+                )
+                story_chars = detect_characters_in_text(story_txt_blob, max_count=2)
+                story_img_html = (
+                    build_character_strip_html(story_chars, height_mm=27.0 if math_story_visual else 35.0, uid_prefix=f"st{page.page_number}")
+                    if story_chars else ""
+                )
+            body_html_content = f"{story_img_html}{convo_block_html}{math_story_visual}"
         else:
             body_html_content = "".join(body_sections)
     elif custom_html_raw and tpl not in ("cover", "toc", "back_cover"):
-        safe_custom_html = _upgrade_activity_html(custom_html_raw, primary=primary, secondary=secondary)
+        is_math_page = any(k in subj_low for k in ("math", "abacus", "arith", "number", "geom", "algebra"))
+        safe_custom_html = _upgrade_activity_html(
+            custom_html_raw,
+            primary=primary,
+            secondary=secondary,
+            is_math=is_math_page,
+            page_title=str(page.title or migrated.title or ""),
+        )
         # Allow the AI to place a relevant diagram or scene visual right inside a card with [[image]]
         _inline_img_html = ""
         if aside_blocks and ("[[image]]" in safe_custom_html or _page_has_diagram or (_page_visual_type == "scene_illustration" and _page_ill_place == "top")):
             _compact_media = "".join(
-                _render_image_block(b, project_dir, base_px=210)
+                _render_image_block(b, project_dir, base_px=210, primary=primary, secondary=secondary)
                 for b in aside_blocks
                 if b.block_type == BlockType.IMAGE_SLOT
             )
@@ -2366,11 +2922,34 @@ def _render_single_page_inner(
             _top_visual_html = _inline_img_html
         else:
             _top_visual_html = ""
+        if not _inline_img_html and not _top_visual_html:
+            safe_custom_html = inject_character_svgs_html(safe_custom_html)
+        safe_custom_html = enrich_picture_emojis_html(safe_custom_html, is_math=is_math_page)
         emoji_px = max(22, int(getattr(book.config, "emoji_size", 26) or 26))
         safe_custom_html = _replace_emojis_with_fluent_3d(safe_custom_html, emoji_size_px=emoji_px)
         # Always give AI-designed custom_html the full 100% page width, with direct card children for flex gap
         layout_cls = "layout-text-focus"
-        body_html_content = f'<div class="ai-custom-page">{_top_visual_html}{safe_custom_html}</div>'
+        _card_cnt = len(re.findall(r'border-left\s*:\s*5(?:\.5)?px|class="ai-card"', safe_custom_html, flags=re.IGNORECASE))
+        _draw_cnt = safe_custom_html.lower().count("wb-draw-box")
+        _wl_cnt = safe_custom_html.lower().count("write-lines")
+        _has_tbl = "<table" in safe_custom_html.lower()
+        _has_chart = "grid-template-columns:repeat(10,1fr)" in safe_custom_html.lower()
+        _abacus_cnt = safe_custom_html.lower().count('viewbox="0 0 100 98"')
+        _is_compact = (
+            _card_cnt >= 4
+            or (
+                _card_cnt >= 3
+                and (
+                    _draw_cnt >= 2
+                    or _wl_cnt >= 3
+                    or _abacus_cnt >= 2
+                    or (_has_tbl and (_has_chart or _draw_cnt >= 1 or _wl_cnt >= 1 or _abacus_cnt >= 1))
+                )
+            )
+            or (_has_chart and _card_cnt >= 3)
+        )
+        _compact_cls = " is-compact-fit" if _is_compact else ""
+        body_html_content = f'<div class="ai-custom-page{_compact_cls}">{_top_visual_html}{safe_custom_html}</div>'
     else:
         body_html_content = "".join(body_sections)
 
@@ -2396,15 +2975,30 @@ def _render_single_page_inner(
 def _build_google_fonts_links(book: BookProject) -> str:
     from urllib.parse import quote_plus
 
-    system_fonts = {"comic sans ms", "trebuchet ms", "georgia", "arial", "times new roman"}
-    fams = []
-    for f in (getattr(book.config, "heading_font", None), getattr(book.config, "body_font", None)):
-        if f and f.strip().lower() not in system_fonts and f.strip() not in fams:
-            fams.append(f.strip())
+    system_fonts = {"comic sans ms", "trebuchet ms", "georgia", "arial", "times new roman", "segoe ui", "nirmala ui"}
+    weight_map = {
+        "andika": "400;700",
+        "fredoka": "400;500;600;700",
+        "merriweather": "400;700",
+    }
+    fams: List[str] = []
+    def _add(fam: Any) -> None:
+        if fam and str(fam).strip():
+            s = str(fam).strip()
+            if s.lower() not in system_fonts and s not in fams:
+                fams.append(s)
+    _add(getattr(book.config, "heading_font", None))
+    _add(getattr(book.config, "body_font", None))
+    ut = getattr(book.config, "typography", None)
+    if ut is not None:
+        ut_dict = ut.model_dump(exclude_none=True) if hasattr(ut, "model_dump") else (ut if isinstance(ut, dict) else {})
+        for grp in ut_dict.values():
+            if isinstance(grp, dict):
+                _add(grp.get("font_family"))
     if not fams:
         return ""
     return "\n  ".join(
-        f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={quote_plus(f)}:wght@400;500;600;700;800&display=swap" />'
+        f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={quote_plus(f)}:wght@{weight_map.get(f.lower(), "400;500;600;700;800")}&display=swap" />'
         for f in fams
     )
 
@@ -2454,8 +3048,8 @@ def _replace_emojis_with_fluent_3d(html: str, emoji_size_px: int = 24) -> str:
         out = []
         for ch in seq:
             cp = ord(ch)
-            # Skip variation selectors / skin-tone modifiers as standalone images
-            if cp in (0xFE0F, 0xFE0E, 0x200D) or (0x1F3FB <= cp <= 0x1F3FF):
+            # Skip variation selectors, ZWJ joiners, skin-tone & hair-component modifiers as standalone blobs
+            if cp in (0xFE0F, 0xFE0E, 0x200D) or (0x1F3FB <= cp <= 0x1F3FF) or (0x1F9B0 <= cp <= 0x1F9B3):
                 continue
             hex_cp = f"{cp:x}"
             src = _get_cached_emoji_src(hex_cp)
@@ -2463,6 +3057,9 @@ def _replace_emojis_with_fluent_3d(html: str, emoji_size_px: int = 24) -> str:
                 f'<img class="fluent-emoji" src="{src}" alt="{ch}" '
                 f'onerror="this.replaceWith(document.createTextNode(this.alt))" />'
             )
+            # Avoid rendering duplicate second faces inside a single ZWJ sequence (e.g. 👨‍👩‍👧)
+            if "\u200d" in seq:
+                break
         return "".join(out)
 
     return _EMOJI_RE.sub(_sub, html)
@@ -2563,13 +3160,28 @@ def _extract_conversation_turns(page: PageData, migrated: PageData) -> List[Dict
     return turns
 
 
+from app.services.assets.character_svgs import (
+    build_character_strip_html,
+    detect_characters_in_text,
+)
+from app.services.assets.emoji_enricher import enrich_picture_emojis_html
 from app.services.rendering.workbook_components import (
+    build_math_story_visual_html,
+    enrich_math_cards_html,
     expand_workbook_shortcodes,
+    inject_character_svgs_html,
     render_habit_pencil_strip_svg,
+    sanitize_student_cards_html,
 )
 
 
-def _upgrade_activity_html(raw_html: str, primary: str = "#1B7F5C", secondary: str = "#F59E0B") -> str:
+def _upgrade_activity_html(
+    raw_html: str,
+    primary: str = "#1B7F5C",
+    secondary: str = "#F59E0B",
+    is_math: bool = False,
+    page_title: str = "",
+) -> str:
     """Sanitizes LLM-generated worksheet HTML and upgrades rough form tags into crisp print-ready workbook widgets."""
     out = re.sub(r"<script\b[^>]*>.*?</script>", "", raw_html, flags=re.IGNORECASE | re.DOTALL)
     out = expand_workbook_shortcodes(out, primary=primary, secondary=secondary)
@@ -2620,8 +3232,7 @@ def _upgrade_activity_html(raw_html: str, primary: str = "#1B7F5C", secondary: s
         color = badge_palette[card_idx[0] % len(badge_palette)]
         card_idx[0] += 1
         return (
-            f'<h3{attrs}><span class="act-num" style="background:{color};color:#FFFFFF;'
-            f'border-radius:6px;min-width:22px;height:22px;font-size:11pt;margin-right:4px;">{num}</span>'
+            f'<h3{attrs}><span class="act-num" style="--badge-clr:{color};">{num}</span>'
             f'{rest}</h3>'
         )
 
@@ -2768,6 +3379,45 @@ def _upgrade_activity_html(raw_html: str, primary: str = "#1B7F5C", secondary: s
         flags=re.IGNORECASE | re.DOTALL,
     )
 
+    # 13. Auto-reflow long vertical lists of short words (e.g. 10 dictation words / 18 phonic drill words)
+    #     into crisp 2- or 3-column grids so pages NEVER shrink down to tiny unreadable font sizes!
+    def _multicol_short_list(m: re.Match) -> str:
+        tag = m.group(1).lower()
+        attrs = m.group(2) or ""
+        inner = m.group(3)
+        if "wb-word-cols-" in attrs:
+            return m.group(0)
+        items = re.findall(r"<li\b[^>]*>(.*?)</li>", inner, flags=re.IGNORECASE | re.DOTALL)
+        if len(items) < 6:
+            return m.group(0)
+        plain_lens = [len(re.sub(r"<[^>]+>", "", it).strip()) for it in items]
+        if max(plain_lens, default=99) > 22:
+            return m.group(0)
+        cols_cls = "wb-word-cols-3" if len(items) >= 12 else "wb-word-cols-2"
+        if "class=" in attrs.lower():
+            attrs = re.sub(r'class=(["\'])(.*?)\1', rf'class=\1\2 {cols_cls}\1', attrs, count=1, flags=re.IGNORECASE)
+        else:
+            attrs = f'{attrs} class="{cols_cls}"'
+        return f"<{tag}{attrs}>{inner}</{tag}>"
+
+    out = re.sub(
+        r"<(ol|ul)\b([^>]*)>(.*?)</\1>",
+        _multicol_short_list,
+        out,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 14. Universal student-page guard: drop Teacher's Notes cards, cap emoji stacks, densify 6+ tile grids (ALL subjects!)
+    out = sanitize_student_cards_html(out, is_math=is_math)
+
+    # 15. Deterministically inject crisp Maths/Abacus SVGs (never leaks answers, safe on task/reflection cards)
+    if is_math:
+        out = enrich_math_cards_html(out, primary=primary, secondary=secondary, page_title=page_title)
+
+    # 16. Compact padding on cards holding 6+ .wb-story-box rows so text stays full readable size instead of zooming down
+    if out.count('class="wb-story-box"') >= 6:
+        out = f'<div class="wb-story-compact" style="display:flex;flex-direction:column;gap:3.2mm;width:100%;">{out}</div>'
+
     return out
 
 
@@ -2778,8 +3428,9 @@ window.addEventListener("load", function () {
     if (!body) return;
     var target = page.querySelector(".ai-custom-page") || body;
     var z = 1.0;
-    while (body.scrollHeight > body.clientHeight + 2 && z > 0.66) {
-      z = Math.round((z - 0.04) * 100) / 100;
+    // Never shrink primary-school text below 0.86x (~10.3pt on 12pt base) so students can read comfortably!
+    while (body.scrollHeight > body.clientHeight + 2 && z > 0.86) {
+      z = Math.round((z - 0.03) * 100) / 100;
       target.style.zoom = String(z);
     }
   });
@@ -2794,8 +3445,9 @@ def render_page_html(
     project_dir: Optional[Path] = None,
     bleed_mm: float = 0.0,
     crop_marks: bool = False,
+    for_web_preview: bool = False,
 ) -> str:
-    css = _base_css(book, bleed_mm=bleed_mm, crop_marks=crop_marks)
+    css = _base_css(book, bleed_mm=bleed_mm, crop_marks=crop_marks, for_web_preview=for_web_preview)
     inner = _render_single_page_inner(book, page, all_pages or [page], project_dir)
     lang_code = _html_lang_code(book.config.language)
     gf_links = _build_google_fonts_links(book)

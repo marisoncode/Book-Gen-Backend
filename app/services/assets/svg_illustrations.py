@@ -135,14 +135,37 @@ def build_illustration_svg(
   <ellipse cx="258" cy="110" rx="12" ry="9" fill="none" stroke="#111827" stroke-width="2.2"/>
 </svg>"""
 
-    # Default friendly educational illustration
+    # Clean, theme-tinted 4-step Learning Flow banner (replaces generic geometric shapes)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">
-  <rect x="0" y="0" width="{width}" height="{height}" rx="14" fill="#F8FAFC"/>
-  <circle cx="120" cy="160" r="65" fill="{primary_color}" opacity="0.18"/>
-  <circle cx="390" cy="140" r="55" fill="{secondary_color}" opacity="0.22"/>
-  <rect x="165" y="75" width="190" height="150" rx="16" fill="#FFFFFF" stroke="{primary_color}" stroke-width="3"/>
-  <circle cx="260" cy="135" r="32" fill="{secondary_color}"/>
-  <rect x="200" y="182" width="120" height="14" rx="7" fill="{primary_color}"/>
+  <rect x="0" y="0" width="{width}" height="{height}" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.6"/>
+  <text x="{width // 2}" y="52" font-family="Fredoka, Segoe UI, Arial" font-size="18" font-weight="700" text-anchor="middle" fill="{primary_color}">How You Will Learn</text>
+  <line x1="90" y1="158" x2="430" y2="158" stroke="{primary_color}" stroke-width="4" stroke-dasharray="7,6" opacity="0.45"/>
+  <g transform="translate(82,158)">
+    <circle r="38" fill="#FFFFFF" stroke="{primary_color}" stroke-width="3.5"/>
+    <text y="-6" font-family="Fredoka, Arial" font-size="22" font-weight="800" text-anchor="middle" fill="{primary_color}">1</text>
+    <text y="14" font-family="Andika, Arial" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">Explore</text>
+    <text y="62" font-family="Andika, Arial" font-size="10.5" text-anchor="middle" fill="#475569">Stories &amp; ideas</text>
+  </g>
+  <g transform="translate(200,158)">
+    <circle r="38" fill="#FFFFFF" stroke="{secondary_color}" stroke-width="3.5"/>
+    <text y="-6" font-family="Fredoka, Arial" font-size="22" font-weight="800" text-anchor="middle" fill="{secondary_color}">2</text>
+    <text y="14" font-family="Andika, Arial" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">Model</text>
+    <text y="62" font-family="Andika, Arial" font-size="10.5" text-anchor="middle" fill="#475569">Visual examples</text>
+  </g>
+  <g transform="translate(320,158)">
+    <circle r="38" fill="#FFFFFF" stroke="#0D9488" stroke-width="3.5"/>
+    <text y="-6" font-family="Fredoka, Arial" font-size="22" font-weight="800" text-anchor="middle" fill="#0D9488">3</text>
+    <text y="14" font-family="Andika, Arial" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">Practice</text>
+    <text y="62" font-family="Andika, Arial" font-size="10.5" text-anchor="middle" fill="#475569">Try it yourself</text>
+  </g>
+  <g transform="translate(438,158)">
+    <circle r="38" fill="{primary_color}" stroke="{primary_color}" stroke-width="3.5"/>
+    <text y="-6" font-family="Fredoka, Arial" font-size="22" font-weight="800" text-anchor="middle" fill="#FFFFFF">4</text>
+    <text y="14" font-family="Andika, Arial" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">Check</text>
+    <text y="62" font-family="Andika, Arial" font-size="10.5" text-anchor="middle" fill="#475569">Reflect &amp; share</text>
+  </g>
+  <rect x="130" y="254" width="260" height="32" rx="16" fill="{secondary_color}" opacity="0.16"/>
+  <text x="{width // 2}" y="275" font-family="Andika, Segoe UI, Arial" font-size="12" font-weight="700" text-anchor="middle" fill="#1E293B">Read  ·  Build  ·  Solve  ·  Share</text>
 </svg>"""
 
 

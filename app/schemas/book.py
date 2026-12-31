@@ -178,11 +178,11 @@ class BookConfig(BaseModel):
     page_bg_color: str = "#FFFFFF"
     cover_style: str = "modern_bold"
     illustration_style: str = "Friendly educational illustrations"
-    heading_font: str = "Nunito"
-    heading_font_size: float = 13.5
+    heading_font: str = "Fredoka"
+    heading_font_size: float = 16.5
     heading_font_weight: str = "700"
-    body_font: str = "Nunito"
-    body_font_size: float = 12.0
+    body_font: str = "Andika"
+    body_font_size: float = 13.5
     body_font_weight: str = "normal"
     primary_color: str = "#1B7F5C"
     secondary_color: str = "#F59E0B"

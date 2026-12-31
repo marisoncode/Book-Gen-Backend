@@ -43,14 +43,27 @@ def extract_text_from_bytes(filename: str, data: bytes) -> Tuple[str, List[str]]
         return text.strip(), headings
 
     if ext == ".pdf":
-        import io
-
-        reader = PdfReader(io.BytesIO(data))
         parts: List[str] = []
-        for idx, page in enumerate(reader.pages, start=1):
-            page_text = (page.extract_text() or "").strip()
-            if page_text:
-                parts.append(f"--- Page {idx} ---\n{page_text}")
+        try:
+            import pymupdf
+
+            doc = pymupdf.open(stream=data, filetype="pdf")
+            try:
+                for idx, page in enumerate(doc, start=1):
+                    page_text = (page.get_text("text") or "").strip()
+                    if page_text:
+                        parts.append(f"--- Page {idx} ---\n{page_text}")
+            finally:
+                doc.close()
+        except Exception:
+            parts = []
+
+        if not parts:
+            reader = PdfReader(io.BytesIO(data))
+            for idx, page in enumerate(reader.pages, start=1):
+                page_text = (page.extract_text() or "").strip()
+                if page_text:
+                    parts.append(f"--- Page {idx} ---\n{page_text}")
         full_text = "\n\n".join(parts).strip()
         return full_text, _detect_headings(full_text)
 

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.dependencies import get_storage
@@ -22,12 +24,11 @@ async def create_outline(book_id: str, storage: ProjectStorage = Depends(get_sto
     return outline
 
 
-@router.get("", response_model=BookOutline)
+@router.get("", response_model=Optional[BookOutline])
 def get_outline(book_id: str, storage: ProjectStorage = Depends(get_storage)):
-    outline = storage.get_outline(book_id)
-    if not outline:
-        raise HTTPException(status_code=404, detail="Outline not found")
-    return outline
+    if not storage.get_book(book_id):
+        raise HTTPException(status_code=404, detail="Book not found")
+    return storage.get_outline(book_id)
 
 
 @router.put("", response_model=BookOutline)
