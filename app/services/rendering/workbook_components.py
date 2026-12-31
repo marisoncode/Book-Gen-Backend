@@ -965,6 +965,26 @@ def sanitize_student_cards_html(raw_html: str, is_math: bool = False) -> str:
 
             chunk = re.sub(r"<li\b([^>]*)>(.*?)</li>", _wrap_inline_mcq, chunk, flags=re.IGNORECASE | re.DOTALL)
 
+            # Unwrap numbered/bulleted <li> that wraps ONLY a draw box (prevents "2. [Draw here]" inside <ol>)
+            def _unwrap_draw_li(om: re.Match) -> str:
+                open_t, inner, close_t = om.group(1), om.group(2), om.group(3)
+                boxes: List[str] = []
+
+                def _grab_li(lm: re.Match) -> str:
+                    li_inner = lm.group(1)
+                    bm = re.fullmatch(r'\s*(<div\s+class="wb-draw-box[^"]*"[^>]*>.*?</div>)\s*', li_inner, flags=re.IGNORECASE | re.DOTALL)
+                    if bm:
+                        boxes.append(bm.group(1))
+                        return ""
+                    return lm.group(0)
+
+                cleaned_inner = re.sub(r"<li\b[^>]*>(.*?)</li>", _grab_li, inner, flags=re.IGNORECASE | re.DOTALL)
+                if not boxes:
+                    return om.group(0)
+                return f"{open_t}{cleaned_inner}{close_t}{''.join(boxes)}"
+
+            chunk = re.sub(r"(<(?:ol|ul)\b[^>]*>)(.*?)(</(?:ol|ul)>)", _unwrap_draw_li, chunk, flags=re.IGNORECASE | re.DOTALL)
+
             # If LLM dropped an orphan generic 'Draw here' box on a pure text Q&A card (no draw/sketch/colour/stick prompt), switch to Answer: lines
             m_dbox = re.search(r'<div\s+class="wb-draw-box"[^>]*>(.*?)</div>', chunk, flags=re.IGNORECASE | re.DOTALL)
             # If LLM dropped an orphan generic 'Draw' / 'Draw here' box beneath an already-rendered filled abacus widget on a read task, drop it
@@ -1264,6 +1284,26 @@ def _enrich_single_math_card(
     _num_sep = r"(?:\s*,\s*(?:and\s+)?|\s+and\s+)"
     _num_list_pat = rf"\d{{1,3}}(?:{_num_sep}\d{{1,3}}){{2,5}}"
     if not has_svg and ("ascending" in p_low or "descending" in p_low):
+        # Mask answer-leaking sorted list inside "Try to put ... in ascending/descending order: 3, 7, 12, 38, 42, 65."
+        # when an unsorted list of the same numbers already appears earlier in the card.
+        def _mask_sorted_leak(lm: re.Match) -> str:
+            cand_nums = [int(x) for x in re.findall(r"\d{1,3}", lm.group(2))]
+            if len(cand_nums) >= 3 and (cand_nums == sorted(cand_nums) or cand_nums == sorted(cand_nums, reverse=True)):
+                other_lists = re.findall(rf"\b({_num_list_pat})\b", out[: lm.start()], flags=re.IGNORECASE)
+                for ol_str in other_lists:
+                    ol_nums = [int(x) for x in re.findall(r"\d{1,3}", ol_str)]
+                    if sorted(ol_nums) == sorted(cand_nums) and ol_nums != cand_nums:
+                        return f"{lm.group(1)}."
+            return lm.group(0)
+
+        out = re.sub(
+            rf"(try\s+to\s+put\b[^:<>\n]{{0,50}}\b(?:ascending|descending)\s+order)\s*:\s*({_num_list_pat})\.?",
+            _mask_sorted_leak,
+            out,
+            flags=re.IGNORECASE,
+        )
+        # Re-read plain after masking so awning card builder picks the unsorted list
+        plain = _strip_tags_plain(out)
         # Fix reversed order where LLM emitted <div class="write-lines"> BEFORE the numbers to sort
         out = re.sub(
             rf'(<div\s+class="write-lines[^"]*"[^>]*>.*?</div>)\s*(<p\b[^>]*>\s*{_num_list_pat}\s*</p>)',
@@ -1291,7 +1331,42 @@ def _enrich_single_math_card(
             if m_list:
                 nums = [x.strip() for x in re.split(_num_sep, m_list.group(1), flags=re.IGNORECASE) if x.strip().isdigit()]
                 if 3 <= len(nums) <= 6:
-                    extra_html += render_number_cards_html(nums, primary=primary, secondary=secondary)
+                    cards_html = render_number_cards_html(nums, primary=primary, secondary=secondary)
+                    # On Spot the Mistakes cards with "Think and tell", insert awning cards right before "Think and tell"
+                    if "spot the mistake" in p_low and re.search(r"<p\b[^>]*>\s*(?:<strong\b[^>]*>|<b\b[^>]*>)?\s*think\s+and\s+tell", out, flags=re.IGNORECASE):
+                        out = re.sub(
+                            r"(<p\b[^>]*>\s*(?:<strong\b[^>]*>|<b\b[^>]*>)?\s*think\s+and\s+tell)",
+                            cards_html + r"\1",
+                            out,
+                            count=1,
+                            flags=re.IGNORECASE,
+                        )
+                    else:
+                        extra_html += cards_html
+
+    # 6b. Add crisp colour swatch pills inside any table with a "Colour" / "Color" header column
+    if "<table" in out.lower() and re.search(r"<th\b[^>]*>\s*colou?rs?\s*</th>", out, flags=re.IGNORECASE):
+        _swatch_map = {
+            "pink": ("#FBCFE8", "#9D174D"),
+            "blue": ("#BFDBFE", "#1E40AF"),
+            "yellow": ("#FEF08A", "#854D0E"),
+            "green": ("#BBF7D0", "#166534"),
+            "orange": ("#FED7AA", "#9A3412"),
+            "purple": ("#DDD6FE", "#5B21B6"),
+            "red": ("#FECACA", "#991B1B"),
+        }
+        out = re.sub(
+            r"(<td\b[^>]*>)\s*(Pink|Blue|Yellow|Green|Orange|Purple|Red)\s*(</td>)",
+            lambda m: (
+                f'{m.group(1)}<span style="display:inline-flex;align-items:center;gap:1.4mm;'
+                f'padding:0.35mm 2mm;border-radius:999px;background:{_swatch_map[m.group(2).lower()][0]};'
+                f'border:1px solid {_swatch_map[m.group(2).lower()][1]};color:{_swatch_map[m.group(2).lower()][1]};'
+                f'font-weight:800;font-size:8.6pt;"><span style="width:2.4mm;height:2.4mm;border-radius:50%;'
+                f'background:{_swatch_map[m.group(2).lower()][1]};display:inline-block;"></span>{m.group(2)}</span>{m.group(3)}'
+            ),
+            out,
+            flags=re.IGNORECASE,
+        )
 
     # 7. Reflow tall HTML tables (8+ data rows, e.g. 51-60) into two compact side-by-side tables
     if "<table" in out.lower():
@@ -1337,22 +1412,43 @@ def enrich_math_cards_html(
     )
     segments = _split_top_level_divs(raw_html)
     out: List[str] = []
+    # Enrich all cards first, then deduplicate 1-50 / 1-100 charts (prefer keeping "Colour the chart" / Activity card)
+    enriched_segments: List[tuple[bool, str]] = []
     for is_card, chunk in segments:
         if is_card:
-            out.append(
+            enriched_segments.append((
+                True,
                 _enrich_single_math_card(
                     chunk,
                     primary=primary,
                     secondary=secondary,
                     suppress_skip_svg=suppress_skip_svg,
-                )
-            )
+                ),
+            ))
         else:
-            # Drop stray bare number line SVGs floating outside any card if a card already has a number line
-            if 'viewbox="0 0 600 62"' in chunk.lower() and any('viewbox="0 0 600 62"' in o.lower() for o in out):
+            if 'viewbox="0 0 600 62"' in chunk.lower():
                 chunk = re.sub(r'<svg\b[^>]*viewBox="0 0 600 62"[^>]*>.*?</svg>', "", chunk, flags=re.IGNORECASE | re.DOTALL)
-            out.append(chunk)
-    enriched = "".join(out)
+            enriched_segments.append((False, chunk))
+
+    chart_card_indices = [
+        i for i, (is_c, ch) in enumerate(enriched_segments)
+        if is_c and "grid-template-columns:repeat(10,1fr)" in ch.lower()
+    ]
+    if len(chart_card_indices) >= 2:
+        keep_idx = next(
+            (i for i in chart_card_indices if re.search(r"colou?r\s+the\s+chart|activity\s+\d+", _strip_tags_plain(enriched_segments[i][1]), flags=re.IGNORECASE)),
+            chart_card_indices[0],
+        )
+        for ci in chart_card_indices:
+            if ci != keep_idx:
+                stripped = re.sub(
+                    r'<div[^>]*style="[^"]*grid-template-columns:repeat\(10,1fr\)[^"]*"[^>]*>(?:<div[^>]*>.*?</div>\s*)+</div>',
+                    "",
+                    enriched_segments[ci][1],
+                    flags=re.IGNORECASE | re.DOTALL,
+                )
+                enriched_segments[ci] = (True, stripped)
+    enriched = "".join(ch for _, ch in enriched_segments)
 
     # Append a colourable number chart if page describes 3+ skip-counting patterns (or 'chart' title) and lacks a grid
     if "grid-template-columns:repeat(10,1fr)" not in enriched.lower():

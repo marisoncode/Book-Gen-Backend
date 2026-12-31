@@ -86,8 +86,7 @@ def build_character_strip_html(kinds: List[str], height_mm: float = 38.0, uid_pr
         return ""
     return (
         '<div class="wb-char-strip" style="display:flex;justify-content:center;align-items:flex-end;'
-        'gap:8mm;padding:2mm 4mm;margin:0 auto 2mm;border-radius:14px;'
-        'background:linear-gradient(180deg,rgba(224,242,254,0.55) 0%,rgba(241,245,249,0.35) 100%);">'
+        'gap:8mm;padding:1mm 4mm;margin:0 auto 2mm;background:transparent;">'
         + "".join(imgs)
         + "</div>"
     )

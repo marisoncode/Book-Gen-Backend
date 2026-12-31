@@ -941,6 +941,24 @@ async def generate_book_outline(
             and "answer key" not in (s.content_description or "").lower()
             and "correct answers for teacher" not in (s.design_purpose or "").lower()
         ]
+        # Drop redundant QUICK REVISION / duplicate Reflect checklist page when a Check yourself / Reflect page already exists
+        has_reflect_page = any(
+            re.search(r"\b(check\s+yourself|let'?s\s+reflect|tick\s+what\s+you\s+can)\b", f"{b.title} {b.content_description}", re.IGNORECASE)
+            for b in bodies
+        )
+        if has_reflect_page:
+            filtered_bodies = [
+                b for b in bodies
+                if not (
+                    b.page_type == PageType.REVISION
+                    or (
+                        re.search(r"\b(quick\s+revision|reflect\s+on\s+your)\b", f"{b.title} {b.content_description}", re.IGNORECASE)
+                        and not re.search(r"\b(check\s+yourself|let'?s\s+reflect)\b", b.title or "", re.IGNORECASE)
+                    )
+                )
+            ]
+            if filtered_bodies:
+                bodies = filtered_bodies
         # Always guarantee a Table of Contents right after Cover when the book has >= 6 pages
         if not tocs and len(covers + bodies + backs) >= 6:
             tocs = [

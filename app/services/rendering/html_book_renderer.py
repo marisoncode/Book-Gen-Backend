@@ -702,8 +702,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       background: #FFFFFF !important;
       display: flex !important;
       flex-direction: column !important;
-      gap: 7.5mm !important;
-      padding: 6mm 3.5mm 3mm 3.5mm !important;
+      gap: 6.2mm !important;
+      padding: 7mm 3.5mm 3mm 3.5mm !important;
     }
     .write-lines.write-lines-plain::before {
       content: "Answer:";
@@ -711,6 +711,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       top: 1.2mm !important;
       left: 3.5mm !important;
       font-size: 7.6pt !important;
+      line-height: 1 !important;
       font-weight: 800 !important;
       color: #475569 !important;
       letter-spacing: 0.02em !important;
@@ -727,11 +728,11 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       margin-top: 2mm;
       display: flex;
       flex-direction: column;
-      gap: 7.5mm;
+      gap: 6.2mm;
       border: 1.3px solid #CBD5E1;
       border-radius: 8px;
       background: #FFFFFF;
-      padding: 6mm 3.5mm 3mm 3.5mm;
+      padding: 7mm 3.5mm 3mm 3.5mm;
     }
     .write-lines::before {
       content: "Answer:";
@@ -739,6 +740,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       top: 1.2mm;
       left: 3.5mm;
       font-size: 7.6pt;
+      line-height: 1;
       font-weight: 800;
       color: #475569;
     }
@@ -1986,7 +1988,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     }}
     /* Compact vertical rhythm only on genuinely dense pages (4+ cards, 2+ draw boxes, or 3+ write-lines) — airy & readable with zero clipping */
     .ai-custom-page.is-compact-fit {{
-      gap: 2.3mm;
+      gap: 1.8mm;
     }}
     .ai-custom-page.is-compact-fit > div[style*="border-left"],
     .ai-custom-page.is-compact-fit > div.ai-card {{
@@ -1994,9 +1996,9 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     }}
     .ai-custom-page.is-compact-fit p,
     .ai-custom-page.is-compact-fit li {{
-      line-height: 1.28 !important;
-      margin-top: 0.25mm;
-      margin-bottom: 0.48mm;
+      line-height: 1.3 !important;
+      margin-top: 0.2mm;
+      margin-bottom: 0.45mm;
     }}
     .ai-custom-page.is-compact-fit ol,
     .ai-custom-page.is-compact-fit ul {{
@@ -2008,8 +2010,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       font-size: 11.6pt !important;
     }}
     .ai-custom-page.is-compact-fit .wb-draw-box {{
-      min-height: 16mm;
-      margin-top: 1.2mm;
+      min-height: 14mm;
+      margin-top: 1.1mm;
     }}
     .ai-custom-page.is-compact-fit .wb-draw-box.wb-draw-box-lg {{
       min-height: 25mm;
@@ -2037,12 +2039,14 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       top: {"-4.6mm" if is_language_subj else ("-4.2mm" if is_math_subj else "0.8mm")} !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines.write-lines-plain {{
-      gap: {"3.8mm" if is_language_subj else "4.2mm"} !important;
-      padding: {"2.8mm 0" if is_language_subj else "3.8mm 2.8mm 1.6mm 2.8mm"} !important;
-      margin-top: {"5.6mm" if is_language_subj else "1.1mm"} !important;
+      gap: {"3.4mm" if is_language_subj else "3.3mm"} !important;
+      padding: {"2.4mm 0" if is_language_subj else "4.8mm 2.8mm 1.4mm 2.8mm"} !important;
+      margin-top: {"5.2mm" if is_language_subj else "1.0mm"} !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines.write-lines-plain::before {{
-      top: {"-4.6mm" if is_language_subj else "0.8mm"} !important;
+      content: {"'Write:'" if is_language_subj else "'Answer:'"} !important;
+      top: {"-4.6mm" if is_language_subj else "1.0mm"} !important;
+      line-height: 1 !important;
       font-size: 7pt !important;
     }}
     .ai-custom-page.is-compact-fit svg[viewBox="0 0 100 98"] {{
