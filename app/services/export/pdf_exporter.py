@@ -36,7 +36,7 @@ def launch_playwright_browser(pw):
     exe = find_chromium_binary()
     kwargs = {
         "headless": True,
-        "args": ["--disable-gpu", "--no-sandbox"],
+        "args": ["--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage"],
     }
     if exe:
         kwargs["executable_path"] = exe

@@ -37,3 +37,12 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+
+@app.get("/", tags=["health"])
+def root_status():
+    return {
+        "status": "ok",
+        "app": settings.APP_NAME,
+        "health": f"{settings.API_V1_PREFIX}/health",
+    }
