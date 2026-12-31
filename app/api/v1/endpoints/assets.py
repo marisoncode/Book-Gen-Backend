@@ -113,7 +113,10 @@ async def upload_asset(
         mime_type="image/svg+xml" if ext == ".svg" else f"image/{ext.lstrip('.')}",
         relative_path=rel_path,
     )
-    return storage.save_asset_metadata(meta)
+    saved = storage.save_asset_metadata(meta)
+    if hasattr(storage, "sync_project_files"):
+        storage.sync_project_files(book_id)
+    return saved
 
 
 @router.get("/{asset_id}/file")

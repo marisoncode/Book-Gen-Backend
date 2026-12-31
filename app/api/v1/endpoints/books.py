@@ -100,7 +100,10 @@ def duplicate_book(book_id: str, storage: ProjectStorage = Depends(get_storage))
     if dst_dir.exists():
         shutil.rmtree(dst_dir)
     shutil.copytree(src_dir, dst_dir)
-    return storage.update_book(copy_book)
+    saved = storage.update_book(copy_book)
+    if hasattr(storage, "sync_full_book"):
+        storage.sync_full_book(new_id)
+    return saved
 
 
 @router.get("/{book_id}/blueprint")

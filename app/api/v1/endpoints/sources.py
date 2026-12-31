@@ -2,6 +2,7 @@ from typing import List
 from pathlib import Path
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from app.core.config import settings
@@ -135,6 +136,8 @@ async def upload_source(
 
     book.sources.append(meta)
     storage.update_book(book)
+    if hasattr(storage, "sync_project_files"):
+        storage.sync_project_files(book_id)
     return {
         "source": meta,
         "extracted_text_preview": extracted_text[:800],
@@ -179,6 +182,8 @@ async def upload_reference_sample(
     if blueprint.get("body_font_size") is not None:
         book.config.body_font_size = float(blueprint["body_font_size"])
     storage.update_book(book)
+    if hasattr(storage, "sync_project_files"):
+        storage.sync_project_files(book_id)
     return {"reference": blueprint, "book": book}
 
 
@@ -204,7 +209,60 @@ async def upload_footer_image(
     if getattr(book.config, "logo", None) is not None:
         book.config.logo.custom_logo_path = rel_path
     storage.update_book(book)
+    if hasattr(storage, "sync_project_files"):
+        storage.sync_project_files(book_id)
     return {"footer_image_path": rel_path, "book": book}
+
+
+@router.get("/script/download")
+def download_original_script(
+    book_id: str,
+    storage: ProjectStorage = Depends(get_storage),
+):
+    book = storage.get_book(book_id)
+    if not book:
+        raise HTTPException(status_code=404, detail="Book not found")
+    parts = []
+    if (book.prompt_text or "").strip():
+        parts.append(book.prompt_text.strip())
+    if (book.script_text or "").strip():
+        parts.append(book.script_text.strip())
+    if not parts:
+        raise HTTPException(status_code=404, detail="No script or prompt saved for this book")
+    body = "\n\n".join(parts)
+    safe_title = "".join(c if c.isalnum() or c in ("_", "-") else "_" for c in (book.config.title or book_id)).strip("_") or book_id
+    return Response(
+        content=body.encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe_title}_original_script.txt"'},
+    )
+
+
+@router.get("/{source_id}/download")
+def download_uploaded_source(
+    book_id: str,
+    source_id: str,
+    storage: ProjectStorage = Depends(get_storage),
+):
+    book = storage.get_book(book_id)
+    if not book:
+        raise HTTPException(status_code=404, detail="Book not found")
+    meta = next((s for s in book.sources if s.source_id == source_id), None)
+    if not meta:
+        raise HTTPException(status_code=404, detail="Source file not found")
+    project_dir = storage.get_project_dir(book_id)
+    raw_path = project_dir / "source" / f"{meta.source_id}_{meta.filename}"
+    if not raw_path.exists():
+        # Fallback if extracted text exists even when raw file is missing
+        txt_path = project_dir / "source" / f"{meta.source_id}.txt"
+        if txt_path.exists():
+            return FileResponse(
+                path=str(txt_path),
+                filename=f"{Path(meta.filename).stem}.txt",
+                media_type="text/plain; charset=utf-8",
+            )
+        raise HTTPException(status_code=404, detail="Original uploaded file missing")
+    return FileResponse(path=str(raw_path), filename=meta.filename)
 
 
 @router.post("/analyze", response_model=SourceAnalysis)

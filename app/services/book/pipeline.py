@@ -315,6 +315,11 @@ async def run_full_book_generation(
         book.page_ids = [p.page_id for p in generated_pages]
         book.status = BookStatus.READY
         storage.update_book(book)
+        if hasattr(storage, "sync_project_files"):
+            try:
+                storage.sync_project_files(book_id)
+            except Exception as sync_exc:
+                logger.warning("GridFS asset sync skipped for %s: %s", book_id, sync_exc)
 
         job_manager.update_job(
             job_id,

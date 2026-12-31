@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
     API_V1_PREFIX: str = "/api/v1"
     STORAGE_ROOT: str = "../storage"
+    MONGODB_URI: str = ""
+    MONGODB_DB_NAME: str = "miway_book_studio"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     MAX_UPLOAD_SIZE_MB: int = 25
 
