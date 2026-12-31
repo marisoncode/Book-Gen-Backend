@@ -11,6 +11,13 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
+# Install libatomic1 (needed by Playwright's bundled Node driver on python:3.11-slim) + Indic fonts for Tamil/Hindi PDFs
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libatomic1 \
+        fonts-lohit-taml \
+        fonts-lohit-deva \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install Playwright Chromium + required Linux system libraries for PDF export
 RUN python -m playwright install --with-deps chromium
 
