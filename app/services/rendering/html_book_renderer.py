@@ -695,15 +695,15 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       display: none;
     }
     .write-lines.write-lines-plain {
-      margin-top: 2mm !important;
+      margin-top: 2.5mm !important;
       height: auto !important;
       border: 1.3px solid #CBD5E1 !important;
       border-radius: 8px !important;
       background: #FFFFFF !important;
       display: flex !important;
       flex-direction: column !important;
-      gap: 6.2mm !important;
-      padding: 7mm 3.5mm 3mm 3.5mm !important;
+      gap: 7.5mm !important;
+      padding: 7.8mm 4mm 3.5mm 4mm !important;
     }
     .write-lines.write-lines-plain::before {
       content: "Answer:";
@@ -725,14 +725,14 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
         write_lines_css = """
     .write-lines {
       position: relative;
-      margin-top: 2mm;
+      margin-top: 2.5mm;
       display: flex;
       flex-direction: column;
-      gap: 6.2mm;
+      gap: 7.5mm;
       border: 1.3px solid #CBD5E1;
       border-radius: 8px;
       background: #FFFFFF;
-      padding: 7mm 3.5mm 3mm 3.5mm;
+      padding: 7.8mm 4mm 3.5mm 4mm;
     }
     .write-lines::before {
       content: "Answer:";
@@ -1504,8 +1504,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     }}
     .wb-compare-grid {{
       display: grid !important;
-      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-      gap: 1.6mm 4mm !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 2mm 3mm !important;
       list-style-position: inside !important;
       padding-left: 0 !important;
     }}
@@ -1937,10 +1937,23 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      gap: 5.5mm;
+      gap: 6.5mm;
       color: #1E293B;
       min-width: 0;
       max-width: 100%;
+    }}
+    .ai-custom-page p {{
+      line-height: 1.56 !important;
+      margin-top: 0.5mm;
+      margin-bottom: 1.6mm;
+    }}
+    .ai-custom-page li {{
+      line-height: 1.54 !important;
+      margin-top: 0.4mm;
+      margin-bottom: 2.0mm;
+    }}
+    .ai-custom-page h3 {{
+      margin-bottom: 2.2mm;
     }}
     /* Ensure top-level activity cards inside AI custom HTML are crisp white (or soft_tint) with 5px left stripe & soft shadow */
     .ai-custom-page > div[style*="border-left"],
@@ -1950,7 +1963,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
       border-radius: 14px;
       margin-bottom: 0;
-      padding: 3.8mm 5mm !important;
+      padding: 4.8mm 5.8mm !important;
       break-inside: avoid;
       page-break-inside: avoid;
       min-width: 0;
@@ -1959,23 +1972,23 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     }}
     /* Spacious balanced rhythm on 1-2 short card pages so pages look full, airy, and print-friendly (no giant empty void) */
     .ai-custom-page.is-spacious-page {{
-      gap: 7mm;
+      gap: 8mm;
       padding-top: 2mm;
     }}
     .ai-custom-page.is-spacious-page > div[style*="border-left"],
     .ai-custom-page.is-spacious-page > div.ai-card {{
-      padding: 5.8mm 6.6mm !important;
+      padding: 6.2mm 7mm !important;
     }}
     .ai-custom-page.is-spacious-page h3 {{
-      font-size: 13.6pt !important;
-      margin-bottom: 3mm !important;
+      font-size: 13.8pt !important;
+      margin-bottom: 3.2mm !important;
     }}
     .ai-custom-page.is-spacious-page p {{
-      line-height: 1.62 !important;
-      margin-bottom: 2.2mm !important;
+      line-height: 1.65 !important;
+      margin-bottom: 2.6mm !important;
     }}
     .ai-custom-page.is-spacious-page li {{
-      line-height: 1.6 !important;
+      line-height: 1.62 !important;
       margin-bottom: 3.8mm !important;
     }}
     .ai-custom-page.is-spacious-page .wb-li-emoji img.fluent-emoji {{
@@ -1983,71 +1996,71 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       width: 42px !important;
     }}
     .ai-custom-page.is-spacious-page .wb-draw-box {{
-      min-height: 40mm;
+      min-height: 42mm;
       margin-top: 3mm;
     }}
-    /* Compact vertical rhythm only on genuinely dense pages (4+ cards, 2+ draw boxes, or 3+ write-lines) — airy & readable with zero clipping */
+    /* Gentle breathing-room compact rhythm on dense pages (never cramped — airy card gaps, readable line-height, kid-sized writing lines) */
     .ai-custom-page.is-compact-fit {{
-      gap: 1.8mm;
+      gap: 3.6mm;
     }}
     .ai-custom-page.is-compact-fit > div[style*="border-left"],
     .ai-custom-page.is-compact-fit > div.ai-card {{
-      padding: 1.9mm 3.6mm !important;
+      padding: 2.8mm 4.4mm !important;
     }}
     .ai-custom-page.is-compact-fit p,
     .ai-custom-page.is-compact-fit li {{
-      line-height: 1.3 !important;
-      margin-top: 0.2mm;
-      margin-bottom: 0.45mm;
+      line-height: 1.42 !important;
+      margin-top: 0.35mm;
+      margin-bottom: 1.0mm;
     }}
     .ai-custom-page.is-compact-fit ol,
     .ai-custom-page.is-compact-fit ul {{
-      margin-top: 0.45mm !important;
-      margin-bottom: 0.5mm !important;
+      margin-top: 0.6mm !important;
+      margin-bottom: 0.8mm !important;
     }}
     .ai-custom-page.is-compact-fit h3 {{
-      margin-bottom: 0.7mm !important;
-      font-size: 11.6pt !important;
+      margin-bottom: 1.5mm !important;
+      font-size: 12pt !important;
     }}
     .ai-custom-page.is-compact-fit .wb-draw-box {{
-      min-height: 14mm;
-      margin-top: 1.1mm;
+      min-height: 20mm;
+      margin-top: 2.0mm;
     }}
     .ai-custom-page.is-compact-fit .wb-draw-box.wb-draw-box-lg {{
-      min-height: 25mm;
-      margin-top: 1.2mm;
+      min-height: 28mm;
+      margin-top: 2.0mm;
     }}
     .ai-custom-page.is-compact-fit .wb-emoji-strip {{
-      gap: 1.4mm;
-      margin: 0.8mm 0 1mm 0;
+      gap: 2.0mm;
+      margin: 1.0mm 0 1.2mm 0;
     }}
     .ai-custom-page.is-compact-fit .wb-emoji-chip {{
-      padding: 0.5mm 2mm;
-      font-size: 9.6pt;
+      padding: 0.8mm 2.4mm;
+      font-size: 9.8pt;
     }}
     .ai-custom-page.is-compact-fit .wb-li-emoji img.fluent-emoji {{
-      height: 24px !important;
-      width: 24px !important;
+      height: 26px !important;
+      width: 26px !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines {{
-      height: {"auto" if is_language_subj else ("13.5mm" if is_math_subj else "auto")};
-      margin-top: {"5.6mm" if is_language_subj else ("4.2mm" if is_math_subj else "1.6mm")} !important;
-      gap: {"3.8mm" if is_language_subj else "4.5mm"} !important;
-      padding: {"2.8mm 0" if is_language_subj else ("0" if is_math_subj else "4.2mm 2.8mm 1.8mm 2.8mm")} !important;
+      height: {"auto" if is_language_subj else ("14.5mm" if is_math_subj else "auto")};
+      margin-top: {"5.8mm" if is_language_subj else ("4.6mm" if is_math_subj else "2.0mm")} !important;
+      gap: {"4.2mm" if is_language_subj else "5.2mm"} !important;
+      padding: {"3.0mm 0" if is_language_subj else ("0" if is_math_subj else "5.8mm 3.2mm 2.2mm 3.2mm")} !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines::before {{
-      top: {"-4.6mm" if is_language_subj else ("-4.2mm" if is_math_subj else "0.8mm")} !important;
+      top: {"-4.8mm" if is_language_subj else ("-4.4mm" if is_math_subj else "1.2mm")} !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines.write-lines-plain {{
-      gap: {"3.4mm" if is_language_subj else "3.3mm"} !important;
-      padding: {"2.4mm 0" if is_language_subj else "4.8mm 2.8mm 1.4mm 2.8mm"} !important;
-      margin-top: {"5.2mm" if is_language_subj else "1.0mm"} !important;
+      gap: {"4.2mm" if is_language_subj else "5.2mm"} !important;
+      padding: {"3.0mm 0" if is_language_subj else "5.8mm 3.2mm 2.2mm 3.2mm"} !important;
+      margin-top: {"5.8mm" if is_language_subj else "1.6mm"} !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines.write-lines-plain::before {{
       content: {"'Write:'" if is_language_subj else "'Answer:'"} !important;
-      top: {"-4.6mm" if is_language_subj else "1.0mm"} !important;
+      top: {"-5.0mm" if is_language_subj else "1.2mm"} !important;
       line-height: 1 !important;
-      font-size: 7pt !important;
+      font-size: 7.4pt !important;
     }}
     .ai-custom-page.is-compact-fit svg[viewBox="0 0 100 98"] {{
       width: 13.5mm !important;
@@ -2076,9 +2089,9 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       width: 30px;
     }}
     .ai-custom-page .wb-draw-box {{
-      min-height: 28mm;
-      margin-top: 2mm;
-      padding: 1.8mm 3.2mm;
+      min-height: 32mm;
+      margin-top: 2.5mm;
+      padding: 2.2mm 3.6mm;
     }}
     .ai-custom-page .wb-draw-box.wb-draw-box-lg {{
       min-height: 46mm;
@@ -3601,9 +3614,9 @@ window.addEventListener("load", function () {
     if (!body) return;
     var target = page.querySelector(".ai-custom-page") || body;
     var z = 1.0;
-    // Never shrink primary-school text below 0.86x (~10.3pt on 12pt base) so students can read comfortably!
-    while (body.scrollHeight > body.clientHeight + 2 && z > 0.86) {
-      z = Math.round((z - 0.03) * 100) / 100;
+    // Keep airy card gaps, line-height, and writing space intact; scale proportionally only if needed
+    while (body.scrollHeight > body.clientHeight + 2 && z > 0.74) {
+      z = Math.round((z - 0.02) * 100) / 100;
       target.style.zoom = String(z);
     }
   });

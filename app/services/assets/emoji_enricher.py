@@ -316,7 +316,7 @@ def enrich_picture_emojis_html(raw_html: str, is_math: bool = False) -> str:
                         f'<span class="wb-emoji-chip">{em} <span>{p}</span></span>' if em else f'<span class="wb-emoji-chip"><span>{p}</span></span>'
                         for p, em in chips
                     )
-                    return f'<li{attrs}>{inner}<div class="wb-emoji-strip">{strip}</div></li>'
+                    return f'<li{attrs}><div class="wb-emoji-strip">{strip}</div></li>'
 
         # 4b. Single-quoted target noun in MCQ/exercise ("Which article goes before 'elephant'?")
         m_q = re.search(r"['\u2018]([a-zA-Z\s]{2,20})['\u2019]", plain)

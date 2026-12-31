@@ -1021,6 +1021,32 @@ def sanitize_student_cards_html(raw_html: str, is_math: bool = False) -> str:
                     rebuilt.append(after_wl)
                 chunk = "".join(rebuilt)
 
+        # Auto-flow short 4-6 item lists (e.g. "___ ant", "___ cow") into a crisp 2-column grid for airy vertical rhythm
+        def _maybe_2col_list(lm: re.Match) -> str:
+            open_tag, body, close_tag = lm.group(1), lm.group(2), lm.group(3)
+            if "grid-template-columns" in open_tag.lower() or "display:grid" in open_tag.lower():
+                return lm.group(0)
+            items = re.findall(r"<li\b[^>]*>.*?</li>", body, flags=re.IGNORECASE | re.DOTALL)
+            if not (4 <= len(items) <= 6):
+                return lm.group(0)
+            if any(k in body.lower() for k in ("<div", "<table", "<svg", "wb-chk", "write-lines")):
+                return lm.group(0)
+            if all(len(_strip_tags_plain(it)) <= 26 for it in items):
+                if 'style="' in open_tag.lower():
+                    new_open = re.sub(
+                        r'style="([^"]*)"',
+                        r'style="\1;display:grid;grid-template-columns:1fr 1fr;column-gap:7mm;row-gap:2mm;padding-left:5.5mm;"',
+                        open_tag,
+                        count=1,
+                        flags=re.IGNORECASE,
+                    )
+                else:
+                    new_open = open_tag[:-1] + ' style="display:grid;grid-template-columns:1fr 1fr;column-gap:7mm;row-gap:2mm;padding-left:5.5mm;">'
+                return f"{new_open}{body}{close_tag}"
+            return lm.group(0)
+
+        chunk = re.sub(r"(<(?:ol|ul)\b[^>]*>)(.*?)(</(?:ol|ul)>)", _maybe_2col_list, chunk, flags=re.IGNORECASE | re.DOTALL)
+
         out.append(chunk)
     return "".join(out)
 
