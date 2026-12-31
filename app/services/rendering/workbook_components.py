@@ -888,13 +888,19 @@ def sanitize_student_cards_html(raw_html: str, is_math: bool = False) -> str:
         if is_card:
             # Force crisp white background on top-level cards if LLM emitted solid dark accent fills (#E11D48, #0D9488, etc.)
             chunk = _force_white_card_open_tag(chunk)
-            # Strip bogus 'True' label inside Self-Check "I can..." rows (LLM occasionally emits ☐ True I can...)
+            # Strip bogus 'True' label & guarantee checkboxes inside Self-Check / Check Yourself "I can..." rows
             if re.search(r"<h[234]\b[^>]*>.*?(?:self[- ]?check|check\s+yourself|tick\s+what\s+you\s+can).*?</h[234]>", chunk[:380], flags=re.IGNORECASE | re.DOTALL):
                 chunk = re.sub(
                     r'<span\s+class="wb-choice">\s*(<span\s+class="wb-chk">\s*</span>)\s*True\s*</span>(?=\s*I\s+(?:can|use|know|have|am|understand|find|write|read|like|will)\b)',
                     r"\1",
                     chunk,
                     flags=re.IGNORECASE,
+                )
+                chunk = re.sub(
+                    r"<li\b([^>]*)>(\s*I\s+(?:can|use|know|have|am|understand|find|write|read|like|will)\b.*?)</li>",
+                    lambda lm: lm.group(0) if "wb-chk" in lm.group(2) else f'<li{lm.group(1)}><span class="wb-chk"></span> {lm.group(2).lstrip()}</li>',
+                    chunk,
+                    flags=re.IGNORECASE | re.DOTALL,
                 )
             # In Maths/Abacus, replace misplaced 🥚 / 📿 bead placeholders across the whole page before stacking
             if is_math_bead_page and "egg" not in _strip_tags_plain(chunk).lower() and "🥚" in chunk:

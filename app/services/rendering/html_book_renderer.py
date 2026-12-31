@@ -411,9 +411,11 @@ def _load_academy_logo_data_uri(book: BookProject, project_dir: Optional[Path]) 
         ):
             if rel:
                 candidates.append(project_dir / rel)
-    static_logo = Path(__file__).resolve().parents[3] / "static" / "academy-logo.png"
+    # __file__ is app/services/rendering/html_book_renderer.py -> parents[2] is app/
+    static_logo = Path(__file__).resolve().parents[2] / "static" / "academy-logo.png"
+    legacy_static_logo = Path(__file__).resolve().parents[3] / "static" / "academy-logo.png"
     public_logo = Path(__file__).resolve().parents[4] / "frontend" / "public" / "miway-logo.png"
-    candidates.extend([static_logo, public_logo])
+    candidates.extend([static_logo, legacy_static_logo, public_logo])
 
     for cand in candidates:
         try:
@@ -427,11 +429,11 @@ def _load_academy_logo_data_uri(book: BookProject, project_dir: Optional[Path]) 
         except Exception:
             continue
 
-    # Crisp vector emblem fallback if PNG asset is unavailable
+    # Crisp vector emblem fallback if PNG asset is unavailable (wide enough so text never clips)
     primary = getattr(book.config, "primary_color", "#1B7F5C") or "#1B7F5C"
     fallback_svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="40" viewBox="0 0 140 40">'
-        f'<rect x="1" y="1" width="138" height="38" rx="8" fill="#FFFFFF" stroke="{primary}" stroke-width="1.5"/>'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="176" height="40" viewBox="0 0 176 40">'
+        f'<rect x="1" y="1" width="174" height="38" rx="8" fill="#FFFFFF" stroke="{primary}" stroke-width="1.5"/>'
         f'<circle cx="20" cy="20" r="10" fill="{primary}"/>'
         '<text x="20" y="24" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF">M</text>'
         f'<text x="38" y="24" font-family="Arial,sans-serif" font-size="12" font-weight="bold" fill="{primary}">MI WAY ACADEMY</text>'
@@ -1801,25 +1803,25 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       margin: 1mm 0 1.4mm 0;
     }}
     .wb-h3-emoji img.fluent-emoji {{
-      height: 22px !important;
-      width: 22px !important;
-      vertical-align: -4px;
-      margin-right: 1px;
+      height: 26px !important;
+      width: 26px !important;
+      vertical-align: -5px;
+      margin-right: 2px;
     }}
     .wb-tile-pic {{
       display: flex;
       justify-content: center;
       align-items: center;
-      margin-bottom: 1.2mm;
+      margin-bottom: 1.4mm;
     }}
     .wb-tile-pic img.fluent-emoji {{
-      height: 44px !important;
-      width: 44px !important;
+      height: 52px !important;
+      width: 52px !important;
     }}
     .wb-tile-lbl {{
       font-weight: 700;
       color: #1E1B4B;
-      font-size: 11pt;
+      font-size: 11.2pt;
     }}
     .wb-emoji-strip {{
       display: flex;
@@ -1830,18 +1832,18 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     .wb-emoji-chip {{
       display: inline-flex;
       align-items: center;
-      gap: 1.6mm;
-      padding: 1mm 2.8mm;
+      gap: 1.8mm;
+      padding: 1.1mm 3mm;
       border-radius: 10px;
       background: #FEF9E7;
       border: 1.2px solid #FDE68A;
       font-weight: 700;
-      font-size: 10.2pt;
+      font-size: 10.4pt;
       color: #1E1B4B;
     }}
     .wb-emoji-chip img.fluent-emoji {{
-      height: 24px !important;
-      width: 24px !important;
+      height: 30px !important;
+      width: 30px !important;
     }}
     .wb-li-row {{
       display: inline-flex;
@@ -1852,16 +1854,16 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       vertical-align: top;
     }}
     .wb-li-emoji img.fluent-emoji {{
-      height: 26px !important;
-      width: 26px !important;
+      height: 34px !important;
+      width: 34px !important;
       vertical-align: middle;
       flex-shrink: 0;
     }}
     .wb-li-emoji-sm img.fluent-emoji {{
-      height: 21px !important;
-      width: 21px !important;
-      vertical-align: -4px;
-      margin-left: 1.5mm;
+      height: 27px !important;
+      width: 27px !important;
+      vertical-align: -6px;
+      margin-left: 1.8mm;
     }}
     .wb-word-cols-2 li,
     .wb-word-cols-3 li {{
@@ -2001,8 +2003,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       font-size: 9.6pt;
     }}
     .ai-custom-page.is-compact-fit .wb-li-emoji img.fluent-emoji {{
-      height: 21px !important;
-      width: 21px !important;
+      height: 28px !important;
+      width: 28px !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines {{
       height: 13.5mm;
@@ -2485,6 +2487,8 @@ def _render_single_page_inner(
             if b.block_type == BlockType.IMAGE_SLOT and (b.asset_path or b.svg_markup)
         )
         sub_txt = _esc(_clean_cover_subtitle(book.config.subtitle or ""))
+        if sub_txt.strip().lower() == (book.config.grade or "").strip().lower():
+            sub_txt = ""
         subtitle_html = (
             f'<div style="font-size:12.5pt;font-weight:700;color:#334155;text-align:center;margin-top:1.5mm;max-width:82%;line-height:1.32;">{sub_txt}</div>'
             if sub_txt else ""
@@ -2878,7 +2882,8 @@ def _render_single_page_inner(
             layout_cls = "layout-text-focus"
             hero_h = "52mm" if math_story_visual else "74mm"
             hero_cls = "slot-hero math-story-hero" if math_story_visual else "slot-hero"
-            if aside_html.strip():
+            _aside_is_fallback_svg = "How You Will Learn" in aside_html
+            if aside_html.strip() and not _aside_is_fallback_svg:
                 story_img_html = f'<div class="{hero_cls}" style="max-height:{hero_h};overflow:hidden;display:flex;justify-content:center;align-items:center;">{aside_html}</div>'
             else:
                 story_txt_blob = " ".join(
@@ -2887,8 +2892,8 @@ def _render_single_page_inner(
                 )
                 story_chars = detect_characters_in_text(story_txt_blob, max_count=2)
                 story_img_html = (
-                    build_character_strip_html(story_chars, height_mm=27.0 if math_story_visual else 35.0, uid_prefix=f"st{page.page_number}")
-                    if story_chars else ""
+                    build_character_strip_html(story_chars, height_mm=34.0 if math_story_visual else 44.0, uid_prefix=f"st{page.page_number}")
+                    if story_chars else (f'<div class="{hero_cls}" style="max-height:{hero_h};overflow:hidden;display:flex;justify-content:center;align-items:center;">{aside_html}</div>' if aside_html.strip() else "")
                 )
             body_html_content = f"{story_img_html}{convo_block_html}{math_story_visual}"
         else:
@@ -2925,7 +2930,7 @@ def _render_single_page_inner(
         if not _inline_img_html and not _top_visual_html:
             safe_custom_html = inject_character_svgs_html(safe_custom_html)
         safe_custom_html = enrich_picture_emojis_html(safe_custom_html, is_math=is_math_page)
-        emoji_px = max(22, int(getattr(book.config, "emoji_size", 26) or 26))
+        emoji_px = max(30, int(getattr(book.config, "emoji_size", 32) or 32))
         safe_custom_html = _replace_emojis_with_fluent_3d(safe_custom_html, emoji_size_px=emoji_px)
         # Always give AI-designed custom_html the full 100% page width, with direct card children for flex gap
         layout_cls = "layout-text-focus"

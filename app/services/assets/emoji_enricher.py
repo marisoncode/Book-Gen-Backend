@@ -266,6 +266,27 @@ def enrich_picture_emojis_html(raw_html: str, is_math: bool = False) -> str:
 
     out = re.sub(r"<(ul|ol)\b[^>]*>(.*?)</\1>", _upgrade_word_list_to_tiles, out, flags=re.IGNORECASE | re.DOTALL)
 
+    # Pass 3b: Replace repeated generic placeholder emoji (e.g. '👂' stamped on every phonics word) with concrete picture emojis
+    def _fix_repeated_list_icon(lm: re.Match) -> str:
+        open_tag, inner, close_tag = lm.group(1), lm.group(2), lm.group(3)
+        if inner.count("👂") < 3:
+            return lm.group(0)
+
+        def _swap_ear(im: re.Match) -> str:
+            li_attrs, li_in = im.group(1) or "", im.group(2)
+            if "👂" not in li_in:
+                return im.group(0)
+            word_plain = _strip_tags(li_in.replace("👂", ""))
+            em = _lookup_exact_word_emoji(word_plain)
+            if em:
+                rep = f'<span class="wb-li-emoji-sm">{em}</span>'
+                return f'<li{li_attrs}>{li_in.replace("👂", rep, 1)}</li>'
+            return im.group(0)
+
+        return open_tag + re.sub(r"<li\b([^>]*)>(.*?)</li>", _swap_ear, inner, flags=re.IGNORECASE | re.DOTALL) + close_tag
+
+    out = re.sub(r"(<(?:ul|ol)\b[^>]*>)(.*?)(</(?:ul|ol)>)", _fix_repeated_list_icon, out, flags=re.IGNORECASE | re.DOTALL)
+
     # Pass 4: Enrich remaining <li> items (odd-one-out strips, MCQ/fill-blank concrete nouns, and short phonics/dictation word items)
     def _enrich_li(im: re.Match) -> str:
         attrs = im.group(1) or ""
