@@ -888,16 +888,16 @@ def sanitize_student_cards_html(raw_html: str, is_math: bool = False) -> str:
         if is_card:
             # Force crisp white background on top-level cards if LLM emitted solid dark accent fills (#E11D48, #0D9488, etc.)
             chunk = _force_white_card_open_tag(chunk)
-            # Strip bogus 'True' label & guarantee checkboxes inside Self-Check / Check Yourself "I can..." rows
+            # Strip bogus 'True' label & guarantee checkboxes inside Self-Check / Check Yourself "I <verb>..." rows
             if re.search(r"<h[234]\b[^>]*>.*?(?:self[- ]?check|check\s+yourself|tick\s+what\s+you\s+can).*?</h[234]>", chunk[:380], flags=re.IGNORECASE | re.DOTALL):
                 chunk = re.sub(
-                    r'<span\s+class="wb-choice">\s*(<span\s+class="wb-chk">\s*</span>)\s*True\s*</span>(?=\s*I\s+(?:can|use|know|have|am|understand|find|write|read|like|will)\b)',
+                    r'<span\s+class="wb-choice">\s*(<span\s+class="wb-chk">\s*</span>)\s*True\s*</span>(?=\s*I\s+[a-z]+\b)',
                     r"\1",
                     chunk,
                     flags=re.IGNORECASE,
                 )
                 chunk = re.sub(
-                    r"<li\b([^>]*)>(\s*I\s+(?:can|use|know|have|am|understand|find|write|read|like|will)\b.*?)</li>",
+                    r"<li\b([^>]*)>(\s*I\s+[a-z]+(?:\s+|$).*?)</li>",
                     lambda lm: lm.group(0) if "wb-chk" in lm.group(2) else f'<li{lm.group(1)}><span class="wb-chk"></span> {lm.group(2).lstrip()}</li>',
                     chunk,
                     flags=re.IGNORECASE | re.DOTALL,
@@ -967,7 +967,12 @@ def sanitize_student_cards_html(raw_html: str, is_math: bool = False) -> str:
 
             # If LLM dropped an orphan generic 'Draw here' box on a pure text Q&A card (no draw/sketch/colour/stick prompt), switch to Answer: lines
             m_dbox = re.search(r'<div\s+class="wb-draw-box"[^>]*>(.*?)</div>', chunk, flags=re.IGNORECASE | re.DOTALL)
-            if m_dbox and re.fullmatch(r"\s*draw(?:\s+here)?\s*", _strip_tags_plain(m_dbox.group(1)), flags=re.IGNORECASE):
+            # If LLM dropped an orphan generic 'Draw' / 'Draw here' box beneath an already-rendered filled abacus widget on a read task, drop it
+            if 'viewbox="0 0 100 98"' in chunk.lower() and m_dbox and re.fullmatch(r"\s*draw(?:\s+here)?\s*", _strip_tags_plain(m_dbox.group(1)), flags=re.IGNORECASE):
+                no_box_low = _strip_tags_plain(chunk[:m_dbox.start()] + chunk[m_dbox.end():]).lower()
+                if "write the number" in no_box_low and "draw" not in no_box_low:
+                    chunk = chunk[:m_dbox.start()] + chunk[m_dbox.end():]
+            elif m_dbox and re.fullmatch(r"\s*draw(?:\s+here)?\s*", _strip_tags_plain(m_dbox.group(1)), flags=re.IGNORECASE):
                 chunk_no_box_plain = _strip_tags_plain(chunk[:m_dbox.start()] + chunk[m_dbox.end():]).lower()
                 if (
                     "?" in chunk_no_box_plain
@@ -1191,8 +1196,9 @@ def _enrich_single_math_card(
             out = _replace_div_by_class(out, "wb-tile-grid", legend_row)
         extra_html += render_hundred_chart_html(c_start, c_end)
 
-    # 5. Skip-counting hopping stones & Number lines — parse WITHIN A SINGLE SENTENCE ONLY, skip Project/multi-skip-chart cards!
-    if not extra_html and not has_svg and not has_chart and not is_task and not is_project_overview and not suppress_skip_svg:
+    # 5. Skip-counting hopping stones & Number lines — parse WITHIN A SINGLE SENTENCE ONLY, skip Project/multi-skip-chart cards & cards with existing number line!
+    has_nl = 'viewbox="0 0 600 62"' in out.lower()
+    if not extra_html and not has_svg and not has_chart and not has_nl and not is_task and not is_project_overview and not suppress_skip_svg and "write-lines" not in out.lower():
         sentences = [s.strip() for s in re.split(r"[.?!]+", p_low) if s.strip()]
         for sent in sentences:
             if "number chart" in sent or "hundred chart" in sent:
@@ -1254,24 +1260,26 @@ def _enrich_single_math_card(
                 )
                 return re.sub(r'<div\s+class="wb-draw-box"[^>]*>.*?</div>', strip_html, out, count=1, flags=re.IGNORECASE | re.DOTALL)
 
-    # 6. Ascending / Descending Stall Number Cards — replace EACH standalone list in-place and place write-lines AFTER it!
+    # 6. Ascending / Descending Stall Number Cards — supports Oxford comma (", and 79"), replaces EACH standalone list in-place, places write-lines AFTER it!
+    _num_sep = r"(?:\s*,\s*(?:and\s+)?|\s+and\s+)"
+    _num_list_pat = rf"\d{{1,3}}(?:{_num_sep}\d{{1,3}}){{2,5}}"
     if not has_svg and ("ascending" in p_low or "descending" in p_low):
         # Fix reversed order where LLM emitted <div class="write-lines"> BEFORE the numbers to sort
         out = re.sub(
-            r'(<div\s+class="write-lines[^"]*"[^>]*>.*?</div>)\s*(<p\b[^>]*>\s*\d{1,3}(?:\s*(?:,|and)\s*\d{1,3}){2,5}\s*</p>)',
+            rf'(<div\s+class="write-lines[^"]*"[^>]*>.*?</div>)\s*(<p\b[^>]*>\s*{_num_list_pat}\s*</p>)',
             r"\2\1",
             out,
             flags=re.IGNORECASE | re.DOTALL,
         )
 
         def _replace_num_list_p(pm: re.Match) -> str:
-            nums = [x.strip() for x in re.split(r"\s*(?:,|and)\s*", pm.group(1), flags=re.IGNORECASE) if x.strip().isdigit()]
+            nums = [x.strip() for x in re.split(_num_sep, pm.group(1), flags=re.IGNORECASE) if x.strip().isdigit()]
             if 3 <= len(nums) <= 6:
                 return render_number_cards_html(nums, primary=primary, secondary=secondary)
             return pm.group(0)
 
         new_out, n_rep = re.subn(
-            r"<p\b[^>]*>\s*(\d{1,3}(?:\s*(?:,|and)\s*\d{1,3}){2,5})\s*</p>",
+            rf"<p\b[^>]*>\s*({_num_list_pat})\s*</p>",
             _replace_num_list_p,
             out,
             flags=re.IGNORECASE,
@@ -1279,9 +1287,9 @@ def _enrich_single_math_card(
         if n_rep > 0:
             out = new_out
         elif not extra_html:
-            m_list = re.search(r"\b(\d{1,3}(?:\s*(?:,|and)\s*\d{1,3}){2,5})\b", plain, flags=re.IGNORECASE)
+            m_list = re.search(rf"\b({_num_list_pat})\b", plain, flags=re.IGNORECASE)
             if m_list:
-                nums = [x.strip() for x in re.split(r"\s*(?:,|and)\s*", m_list.group(1), flags=re.IGNORECASE) if x.strip().isdigit()]
+                nums = [x.strip() for x in re.split(_num_sep, m_list.group(1), flags=re.IGNORECASE) if x.strip().isdigit()]
                 if 3 <= len(nums) <= 6:
                     extra_html += render_number_cards_html(nums, primary=primary, secondary=secondary)
 
@@ -1330,16 +1338,20 @@ def enrich_math_cards_html(
     segments = _split_top_level_divs(raw_html)
     out: List[str] = []
     for is_card, chunk in segments:
-        out.append(
-            _enrich_single_math_card(
-                chunk,
-                primary=primary,
-                secondary=secondary,
-                suppress_skip_svg=suppress_skip_svg,
+        if is_card:
+            out.append(
+                _enrich_single_math_card(
+                    chunk,
+                    primary=primary,
+                    secondary=secondary,
+                    suppress_skip_svg=suppress_skip_svg,
+                )
             )
-            if is_card
-            else chunk
-        )
+        else:
+            # Drop stray bare number line SVGs floating outside any card if a card already has a number line
+            if 'viewbox="0 0 600 62"' in chunk.lower() and any('viewbox="0 0 600 62"' in o.lower() for o in out):
+                chunk = re.sub(r'<svg\b[^>]*viewBox="0 0 600 62"[^>]*>.*?</svg>', "", chunk, flags=re.IGNORECASE | re.DOTALL)
+            out.append(chunk)
     enriched = "".join(out)
 
     # Append a colourable number chart if page describes 3+ skip-counting patterns (or 'chart' title) and lacks a grid

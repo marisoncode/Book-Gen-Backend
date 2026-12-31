@@ -2067,6 +2067,13 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       padding: 0.65mm 1.5mm !important;
       line-height: 1.18 !important;
     }}
+    .ai-custom-page.is-compact-fit div[style*="height:10.5mm"] {{
+      height: 8.2mm !important;
+      font-size: 11.5pt !important;
+    }}
+    .ai-custom-page.is-compact-fit div[style*="height:4.2mm;border-bottom"] {{
+      height: 3.2mm !important;
+    }}
     .ai-custom-page .wb-story-box {{
       padding: 2mm 3.4mm;
       margin-bottom: 1.2mm;
@@ -2981,6 +2988,7 @@ def _render_single_page_inner(
         _has_tbl = "<table" in safe_custom_html.lower()
         _has_chart = "grid-template-columns:repeat(10,1fr)" in safe_custom_html.lower()
         _abacus_cnt = safe_custom_html.lower().count('viewbox="0 0 100 98"')
+        _has_awning = "height:4.2mm;border-bottom" in safe_custom_html.lower()
         _is_compact = (
             _card_cnt >= 4
             or (
@@ -2989,6 +2997,7 @@ def _render_single_page_inner(
                     _draw_cnt >= 2
                     or _wl_cnt >= 3
                     or _abacus_cnt >= 2
+                    or _has_awning
                     or (_has_tbl and (_has_chart or _draw_cnt >= 1 or _wl_cnt >= 1 or _abacus_cnt >= 1))
                 )
             )

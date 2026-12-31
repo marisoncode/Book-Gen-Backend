@@ -256,12 +256,25 @@ def _split_section_for_pages(section_text: str, count: int) -> List[str]:
     return [section_text.strip() for _ in range(count)]
 
 
+def _count_distinct_exercise_blocks(text: str) -> int:
+    """Counts distinct Exercise/Activity/Scene/Challenge/Mental Maths blocks in a section."""
+    matches = re.findall(
+        r"(?:^|\n)\s*(?:exercise|activity|scene|challenge|task|worksheet|drill)\s*\d+\b|(?:^|\n)\s*(?:mental\s+maths|wow\s+activity)\b",
+        text or "",
+        re.IGNORECASE,
+    )
+    return len({re.sub(r"\s+", " ", m.lower().strip()) for m in matches})
+
+
 def _allocate_pages_across_sections(sections: List[dict], middle_slots: int) -> List[dict]:
     """Allocates `middle_slots` sequential pages across detected script sections proportionally."""
     k = len(sections)
     if k == 0 or middle_slots <= 0:
         return []
-    weights = [max(1, len(s["text"].split())) for s in sections]
+    weights = [
+        max(1, len(s["text"].split()) + _count_distinct_exercise_blocks(s["text"]) * 55)
+        for s in sections
+    ]
     total_w = sum(weights)
 
     if middle_slots < k:
@@ -711,8 +724,8 @@ async def generate_book_outline(
         "preferred_layout (one of: hero_top, split_2col, text_focus, activity_grid — chosen using content type, word/paragraph density, illustration count/aspect, exercises, and available page height). "
         "Include table_of_contents and back_cover when page count >= 6. "
         "BALANCED PAGE DENSITY RULE: Group 2-3 short exercises (e.g. Exercise 1+2+3 or Exercise 4+5) together on one A4 page — NEVER leave a single 4- or 5-item exercise alone on a mostly blank page! "
-        "SELECTIVE VISUAL PLACEMENT RULE (CRITICAL): Set requires_illustration=true ONLY on cover, introduction, story, coloring, or pages whose main teaching focus is a real-world wordless scene! "
-        "Set requires_illustration=false on activity worksheets, drills, tables, multilingual word lists, abacus/place-value practice, number lines, skip counting, and comparison exercises (those use crisp vector SVG widgets and emoji tiles instead of AI raster images). "
+        "SELECTIVE VISUAL PLACEMENT RULE (CRITICAL): Set requires_illustration=true ONLY on cover, story, coloring, or pages whose main teaching focus is a real-world wordless scene! "
+        "Set requires_illustration=false on introduction, Curiosity, and readiness pages (to avoid garbled AI text on question-heavy openers), as well as on activity worksheets, drills, tables, multilingual word lists, abacus/place-value practice, number lines, skip counting, and comparison exercises (those use crisp vector SVG widgets and emoji tiles instead of AI raster images). "
         "Set requires_diagram=true ONLY when the page teaches a concept map, cycle, labeled parts, or process diagram. "
         "CRITICAL STORY & SECTION RULE: If the script contains multiple stories or sections, assign consecutive pages to Section/Story 1 FIRST (all using the exact same clean 'chapter' name and 'story_id'), then consecutive pages to Section/Story 2 next, in chronological narrative order. NEVER include script-reference prefixes like 'Part 1:', 'Part 2:', 'Section 3:', '(Story)', '(Worksheet)', or 'Reading Page —' in student-facing 'chapter' or 'title' fields (use clean labels like 'My Pet Animal', 'Words to Learn', 'Exercises'). NEVER summarize all stories together on every page, and NEVER invent essay topics like 'Character analysis' or 'Symbolism'. "
         "CRITICAL: Create ONLY what is explicitly asked in the user's supplied script/prompt — nothing extra. "
@@ -735,7 +748,9 @@ async def generate_book_outline(
         ]
         sections_summary = (
             f"Sequential Script Sections — ALL {len(detected_sections)} MUST appear in order with at least 1 page each "
-            f"(longer sections like Exercises need 2-4 pages):\n" + "\n".join(lines) + "\n"
+            f"(sections with 6+ Exercise/Activity/Scene items need 4-5 pages; NEVER emit duplicate 'Check yourself' pages if a final 'Reflect' section exists):\n"
+            + "\n".join(lines)
+            + "\n"
         )
 
     stripped_script = _strip_teacher_answer_key(script_text_full)
@@ -830,10 +845,17 @@ async def generate_book_outline(
                     and "answer key" not in (sp.chapter or "").lower()
                 )
 
-            min_body_needed = sum(
-                (2 if (is_auto and len(sec["text"].split()) >= 250 and len(detected_sections) <= 14) else 1)
-                for sec in detected_sections
-            )
+            def _min_slots_for_sec(sec: dict) -> int:
+                if not is_auto:
+                    return 1
+                ex_hits = _count_distinct_exercise_blocks(sec["text"])
+                if ex_hits >= 5:
+                    return min(5, max(3, (ex_hits + 1) // 2))
+                if len(sec["text"].split()) >= 250 and len(detected_sections) <= 14:
+                    return 2
+                return 1
+
+            min_body_needed = sum(_min_slots_for_sec(sec) for sec in detected_sections)
             min_body_needed = min(min_body_needed, 32)
             body_indices = [i for i, sp in enumerate(specs) if _is_body_spec(sp)]
             if is_auto and len(body_indices) < max(len(detected_sections), min_body_needed):
@@ -874,6 +896,21 @@ async def generate_book_outline(
                         ex_low,
                     ):
                         sp.requires_illustration = False
+                    # Disable AI raster images on Introduction/Curiosity/readiness pages to prevent garbled text
+                    # and promote readiness worksheet slices to EXPLANATION
+                    if sp.page_type == PageType.INTRODUCTION or (
+                        sp.page_type not in (PageType.COVER, PageType.STORY, PageType.COLORING)
+                        and re.search(
+                            r"\b(curiosity|readiness|warm[- ]?up|let\s+us\s+find\s+out|what\s+do\s+i\s+already\s+know)\b",
+                            f"{t_low} {(sp.chapter or '').lower()}",
+                        )
+                    ):
+                        sp.requires_illustration = False
+                        if sp.page_type == PageType.INTRODUCTION and re.search(
+                            r"\b(let\s+us\s+find\s+out|question|count\s+and\s+write|show\s+what\s+you\s+know|exercise)\b",
+                            ex_low,
+                        ):
+                            sp.page_type = PageType.EXPLANATION
                     if (
                         "analysis" in t_low
                         or "symbolism" in t_low
