@@ -632,19 +632,19 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
         write_lines_css = """
     .write-lines {
       position: relative;
-      margin-top: 5.2mm;
+      margin-top: 6.2mm;
       display: flex;
       flex-direction: column;
-      gap: 3.8mm;
+      gap: 4.4mm;
       border-top: 1.6px solid #DC2626;
       border-bottom: 1.6px solid #DC2626;
-      padding: 3mm 0;
+      padding: 3.4mm 0;
       background: #FFFFFF;
     }
     .write-lines::before {
       content: "Write:";
       position: absolute;
-      top: -4.2mm;
+      top: -4.8mm;
       left: 0;
       font-size: 7.4pt;
       font-weight: 800;
@@ -1948,8 +1948,10 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      gap: 2.8mm;
+      gap: 5.5mm;
       color: #1E293B;
+      min-width: 0;
+      max-width: 100%;
     }}
     /* Ensure top-level activity cards inside AI custom HTML are crisp white (or soft_tint) with 5px left stripe & soft shadow */
     .ai-custom-page > div[style*="border-left"],
@@ -1959,40 +1961,72 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
       border-radius: 14px;
       margin-bottom: 0;
-      padding: 2.6mm 4.2mm !important;
+      padding: 3.8mm 5mm !important;
       break-inside: avoid;
       page-break-inside: avoid;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }}
-    /* Compact vertical rhythm only on genuinely dense pages (4+ cards, 2+ draw boxes, or 3+ write-lines) so nothing clips */
+    /* Spacious balanced rhythm on 1-2 short card pages so pages look full, airy, and print-friendly (no giant empty void) */
+    .ai-custom-page.is-spacious-page {{
+      gap: 7mm;
+      padding-top: 2mm;
+    }}
+    .ai-custom-page.is-spacious-page > div[style*="border-left"],
+    .ai-custom-page.is-spacious-page > div.ai-card {{
+      padding: 5.8mm 6.6mm !important;
+    }}
+    .ai-custom-page.is-spacious-page h3 {{
+      font-size: 13.6pt !important;
+      margin-bottom: 3mm !important;
+    }}
+    .ai-custom-page.is-spacious-page p {{
+      line-height: 1.62 !important;
+      margin-bottom: 2.2mm !important;
+    }}
+    .ai-custom-page.is-spacious-page li {{
+      line-height: 1.6 !important;
+      margin-bottom: 3.8mm !important;
+    }}
+    .ai-custom-page.is-spacious-page .wb-li-emoji img.fluent-emoji {{
+      height: 42px !important;
+      width: 42px !important;
+    }}
+    .ai-custom-page.is-spacious-page .wb-draw-box {{
+      min-height: 40mm;
+      margin-top: 3mm;
+    }}
+    /* Compact vertical rhythm only on genuinely dense pages (4+ cards, 2+ draw boxes, or 3+ write-lines) — airy & readable with zero clipping */
     .ai-custom-page.is-compact-fit {{
-      gap: 1.5mm;
+      gap: 2.3mm;
     }}
     .ai-custom-page.is-compact-fit > div[style*="border-left"],
     .ai-custom-page.is-compact-fit > div.ai-card {{
-      padding: 1.6mm 3.2mm !important;
+      padding: 1.9mm 3.6mm !important;
     }}
     .ai-custom-page.is-compact-fit p,
     .ai-custom-page.is-compact-fit li {{
-      line-height: 1.24 !important;
-      margin-top: 0.2mm;
-      margin-bottom: 0.4mm;
+      line-height: 1.28 !important;
+      margin-top: 0.25mm;
+      margin-bottom: 0.48mm;
     }}
     .ai-custom-page.is-compact-fit ol,
     .ai-custom-page.is-compact-fit ul {{
-      margin-top: 0.4mm !important;
-      margin-bottom: 0.4mm !important;
+      margin-top: 0.45mm !important;
+      margin-bottom: 0.5mm !important;
     }}
     .ai-custom-page.is-compact-fit h3 {{
-      margin-bottom: 0.5mm !important;
-      font-size: 11.4pt !important;
+      margin-bottom: 0.7mm !important;
+      font-size: 11.6pt !important;
     }}
     .ai-custom-page.is-compact-fit .wb-draw-box {{
       min-height: 16mm;
-      margin-top: 1mm;
+      margin-top: 1.2mm;
     }}
     .ai-custom-page.is-compact-fit .wb-draw-box.wb-draw-box-lg {{
-      min-height: 30mm;
-      margin-top: 1mm;
+      min-height: 25mm;
+      margin-top: 1.2mm;
     }}
     .ai-custom-page.is-compact-fit .wb-emoji-strip {{
       gap: 1.4mm;
@@ -2003,20 +2037,25 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       font-size: 9.6pt;
     }}
     .ai-custom-page.is-compact-fit .wb-li-emoji img.fluent-emoji {{
-      height: 28px !important;
-      width: 28px !important;
+      height: 24px !important;
+      width: 24px !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines {{
-      height: 13.5mm;
-      margin-top: 4mm !important;
+      height: {"auto" if is_language_subj else ("13.5mm" if is_math_subj else "auto")};
+      margin-top: {"5.6mm" if is_language_subj else ("4.2mm" if is_math_subj else "1.6mm")} !important;
+      gap: {"3.8mm" if is_language_subj else "4.5mm"} !important;
+      padding: {"2.8mm 0" if is_language_subj else ("0" if is_math_subj else "4.2mm 2.8mm 1.8mm 2.8mm")} !important;
+    }}
+    .ai-custom-page.is-compact-fit .write-lines::before {{
+      top: {"-4.6mm" if is_language_subj else ("-4.2mm" if is_math_subj else "0.8mm")} !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines.write-lines-plain {{
-      gap: 4.1mm !important;
-      padding: 3.8mm 2.8mm 1.5mm 2.8mm !important;
-      margin-top: 0.9mm !important;
+      gap: {"3.8mm" if is_language_subj else "4.2mm"} !important;
+      padding: {"2.8mm 0" if is_language_subj else "3.8mm 2.8mm 1.6mm 2.8mm"} !important;
+      margin-top: {"5.6mm" if is_language_subj else "1.1mm"} !important;
     }}
     .ai-custom-page.is-compact-fit .write-lines.write-lines-plain::before {{
-      top: 0.8mm !important;
+      top: {"-4.6mm" if is_language_subj else "0.8mm"} !important;
       font-size: 7pt !important;
     }}
     .ai-custom-page.is-compact-fit svg[viewBox="0 0 100 98"] {{
@@ -2025,8 +2064,8 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     }}
     .ai-custom-page.is-compact-fit table th,
     .ai-custom-page.is-compact-fit table td {{
-      padding: 0.55mm 1.4mm !important;
-      line-height: 1.14 !important;
+      padding: 0.65mm 1.5mm !important;
+      line-height: 1.18 !important;
     }}
     .ai-custom-page .wb-story-box {{
       padding: 2mm 3.4mm;
@@ -2117,26 +2156,28 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
     .ai-custom-page label {{
       font-size: var(--body-pt, {float(typo["paragraph"]["font_size"]):g}pt);
       font-weight: {typo["paragraph"].get("font_weight", "normal")};
-      line-height: var(--line-h, {float(typo["paragraph"]["line_height"]):g});
+      line-height: var(--line-h, {max(1.48, float(typo["paragraph"]["line_height"])):g});
       margin-top: 0;
-      margin-bottom: 0.9mm;
+      margin-bottom: 1.4mm;
       color: #1E293B;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }}
     .ai-custom-page ul {{
       list-style-type: disc;
       list-style-position: outside;
-      margin: 0.6mm 0 0.9mm 0;
+      margin: 0.8mm 0 1.4mm 0;
       padding-left: 6mm;
     }}
     .ai-custom-page ol {{
       list-style-type: decimal;
       list-style-position: outside;
-      margin: 0.6mm 0 0.9mm 0;
+      margin: 0.8mm 0 1.4mm 0;
       padding-left: 6mm;
     }}
     .ai-custom-page li {{
       display: list-item;
-      margin-bottom: 0.35mm;
+      margin-bottom: 1.25mm;
     }}
     .ai-custom-page li::marker {{
       font-weight: 800;
@@ -2157,9 +2198,9 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       color: #475569;
     }}
     .ai-custom-page .write-lines {{
-      margin: {"5.2mm 0 1.5mm 0" if is_language_subj else ("5.5mm 0 1.5mm 0" if is_math_subj else "2mm 0 1.5mm 0")};
-      gap: {"3.8mm" if is_language_subj else "7.5mm"};
-      padding: {"3mm 0" if is_language_subj else ("0" if is_math_subj else "6mm 3.5mm 3mm 3.5mm")};
+      margin: {"6.2mm 0 2mm 0" if is_language_subj else ("5.5mm 0 2mm 0" if is_math_subj else "2.4mm 0 2mm 0")};
+      gap: {"4.4mm" if is_language_subj else "7.5mm"};
+      padding: {"3.4mm 0" if is_language_subj else ("0" if is_math_subj else "6mm 3.5mm 3mm 3.5mm")};
     }}
     .ai-custom-page table {{
       width: 100%;
@@ -2953,7 +2994,19 @@ def _render_single_page_inner(
             )
             or (_has_chart and _card_cnt >= 3)
         )
-        _compact_cls = " is-compact-fit" if _is_compact else ""
+        _plain_word_cnt = len(re.sub(r"<[^>]+>", " ", safe_custom_html).split())
+        _li_cnt = safe_custom_html.lower().count("<li")
+        _is_spacious = (
+            not _is_compact
+            and _card_cnt in (1, 2)
+            and not _has_chart
+            and not _has_tbl
+            and _plain_word_cnt < 150
+            and _wl_cnt <= 2
+            and _li_cnt <= 6
+            and not _top_visual_html
+        )
+        _compact_cls = " is-compact-fit" if _is_compact else (" is-spacious-page" if _is_spacious else "")
         body_html_content = f'<div class="ai-custom-page{_compact_cls}">{_top_visual_html}{safe_custom_html}</div>'
     else:
         body_html_content = "".join(body_sections)

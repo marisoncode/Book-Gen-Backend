@@ -710,6 +710,7 @@ async def generate_book_outline(
         "requires_diagram (bool), activity_type (string or null), "
         "preferred_layout (one of: hero_top, split_2col, text_focus, activity_grid — chosen using content type, word/paragraph density, illustration count/aspect, exercises, and available page height). "
         "Include table_of_contents and back_cover when page count >= 6. "
+        "BALANCED PAGE DENSITY RULE: Group 2-3 short exercises (e.g. Exercise 1+2+3 or Exercise 4+5) together on one A4 page — NEVER leave a single 4- or 5-item exercise alone on a mostly blank page! "
         "SELECTIVE VISUAL PLACEMENT RULE (CRITICAL): Set requires_illustration=true ONLY on cover, introduction, story, coloring, or pages whose main teaching focus is a real-world wordless scene! "
         "Set requires_illustration=false on activity worksheets, drills, tables, multilingual word lists, abacus/place-value practice, number lines, skip counting, and comparison exercises (those use crisp vector SVG widgets and emoji tiles instead of AI raster images). "
         "Set requires_diagram=true ONLY when the page teaches a concept map, cycle, labeled parts, or process diagram. "
