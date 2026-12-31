@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import logging
 import uuid
 from pathlib import Path
@@ -8,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.schemas.book import BlockType, BookProject, ContentBlock, PageData, PageType
 from app.services.book.migration import migrate_page_to_blocks
 from app.services.design.themes import get_grade_min_body_pt, resolve_design_tokens
-from app.services.export.pdf_exporter import launch_playwright_browser
+from app.services.export.pdf_exporter import _CHROMIUM_LOCK, launch_playwright_browser
 from app.services.rendering.html_book_renderer import render_page_html
 
 logger = logging.getLogger(__name__)
@@ -287,68 +288,70 @@ def fit_pages_with_playwright(
 
     from playwright.sync_api import sync_playwright
 
-    with sync_playwright() as pw:
-        browser = launch_playwright_browser(pw)
-        try:
-            pw_page = browser.new_page(viewport={"width": 900, "height": 1200})
-            idx = 0
-            while idx < len(fitted):
-                page = fitted[idx]
-                if page.page_type in (PageType.COVER, PageType.TABLE_OF_CONTENTS, PageType.BACK_COVER):
-                    idx += 1
-                    continue
+    with _CHROMIUM_LOCK:
+        with sync_playwright() as pw:
+            browser = launch_playwright_browser(pw)
+            try:
+                pw_page = browser.new_page(viewport={"width": 900, "height": 1200})
+                idx = 0
+                while idx < len(fitted):
+                    page = fitted[idx]
+                    if page.page_type in (PageType.COVER, PageType.TABLE_OF_CONTENTS, PageType.BACK_COVER):
+                        idx += 1
+                        continue
 
-                meta = dict(page.metadata or {})
-                cur_pt = float(meta.get("font_size_override_pt", base_pt))
-                cur_gap = float(meta.get("section_gap_override_mm", base_gap))
-                cur_lh = float(meta.get("line_height_override", base_lh))
+                    meta = dict(page.metadata or {})
+                    cur_pt = float(meta.get("font_size_override_pt", base_pt))
+                    cur_gap = float(meta.get("section_gap_override_mm", base_gap))
+                    cur_lh = float(meta.get("line_height_override", base_lh))
 
-                for it in range(1, MAX_FIT_ITERATIONS + 1):
-                    metrics = _measure_page_metrics(pw_page, book, page, fitted, project_dir)
-                    if metrics["overflow"]:
-                        # Order: 1) alternative layout, 2) adjust spacing/typography (>= grade min), 3) split across pages (never truncate)
-                        alt_layout = _next_alternative_layout(page)
-                        if alt_layout:
-                            msg = f"P{page.page_number} iter {it}: overflow ({metrics.get('defects')}) -> switched layout to {alt_layout}"
-                            fit_logs.append(msg)
-                            logger.info(msg)
-                        elif cur_gap > 4.0 or cur_lh > 1.38:
-                            cur_gap = 4.0
-                            cur_lh = max(1.35, round(cur_lh - 0.15, 2))
-                            meta["section_gap_override_mm"] = cur_gap
-                            meta["line_height_override"] = cur_lh
-                            page.metadata = meta
-                            msg = f"P{page.page_number} iter {it}: overflow -> reduced spacing (gap={cur_gap}mm, lh={cur_lh})"
-                            fit_logs.append(msg)
-                            logger.info(msg)
-                        elif cur_pt > min_pt:
-                            cur_pt = max(min_pt, round(cur_pt - 1.0, 1))
-                            meta["font_size_override_pt"] = cur_pt
-                            page.metadata = meta
-                            msg = f"P{page.page_number} iter {it}: overflow -> reduced font to {cur_pt}pt (min={min_pt}pt)"
-                            fit_logs.append(msg)
-                            logger.info(msg)
-                        else:
-                            cont = _split_page_blocks(page)
-                            if cont is not None:
-                                fitted.insert(idx + 1, cont)
-                                msg = f"P{page.page_number} iter {it}: overflow -> split page into continuation (zero truncation)"
+                    for it in range(1, MAX_FIT_ITERATIONS + 1):
+                        metrics = _measure_page_metrics(pw_page, book, page, fitted, project_dir)
+                        if metrics["overflow"]:
+                            # Order: 1) alternative layout, 2) adjust spacing/typography (>= grade min), 3) split across pages (never truncate)
+                            alt_layout = _next_alternative_layout(page)
+                            if alt_layout:
+                                msg = f"P{page.page_number} iter {it}: overflow ({metrics.get('defects')}) -> switched layout to {alt_layout}"
                                 fit_logs.append(msg)
                                 logger.info(msg)
-                            break
-                    elif metrics["usedRatio"] < UNDERFILL_THRESHOLD:
-                        action = _enlarge_underfilled_page(page)
-                        if action:
-                            msg = f"P{page.page_number} iter {it}: underfill ({metrics['usedRatio']:.0%}) -> {action}"
-                            fit_logs.append(msg)
-                            logger.info(msg)
+                            elif cur_gap > 4.0 or cur_lh > 1.38:
+                                cur_gap = 4.0
+                                cur_lh = max(1.35, round(cur_lh - 0.15, 2))
+                                meta["section_gap_override_mm"] = cur_gap
+                                meta["line_height_override"] = cur_lh
+                                page.metadata = meta
+                                msg = f"P{page.page_number} iter {it}: overflow -> reduced spacing (gap={cur_gap}mm, lh={cur_lh})"
+                                fit_logs.append(msg)
+                                logger.info(msg)
+                            elif cur_pt > min_pt:
+                                cur_pt = max(min_pt, round(cur_pt - 1.0, 1))
+                                meta["font_size_override_pt"] = cur_pt
+                                page.metadata = meta
+                                msg = f"P{page.page_number} iter {it}: overflow -> reduced font to {cur_pt}pt (min={min_pt}pt)"
+                                fit_logs.append(msg)
+                                logger.info(msg)
+                            else:
+                                cont = _split_page_blocks(page)
+                                if cont is not None:
+                                    fitted.insert(idx + 1, cont)
+                                    msg = f"P{page.page_number} iter {it}: overflow -> split page into continuation (zero truncation)"
+                                    fit_logs.append(msg)
+                                    logger.info(msg)
+                                break
+                        elif metrics["usedRatio"] < UNDERFILL_THRESHOLD:
+                            action = _enlarge_underfilled_page(page)
+                            if action:
+                                msg = f"P{page.page_number} iter {it}: underfill ({metrics['usedRatio']:.0%}) -> {action}"
+                                fit_logs.append(msg)
+                                logger.info(msg)
+                            else:
+                                break
                         else:
                             break
-                    else:
-                        break
-                idx += 1
-        finally:
-            browser.close()
+                    idx += 1
+            finally:
+                browser.close()
+                gc.collect()
 
     # Re-number sequentially; printed page numbers start at 1 AFTER Cover & Table of Contents
     content_num = 1

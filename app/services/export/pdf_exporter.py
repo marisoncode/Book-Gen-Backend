@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import gc
+import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Optional
+
+_CHROMIUM_LOCK = threading.Lock()
 
 from reportlab.graphics import renderPDF
 from reportlab.lib.units import mm
@@ -32,11 +37,26 @@ def find_chromium_binary() -> Optional[str]:
 
 
 def launch_playwright_browser(pw):
-    """Launches Playwright Chromium using installed system Chrome/Edge if available."""
+    """Launches Playwright Chromium with low-memory flags suitable for 512MB containers."""
     exe = find_chromium_binary()
+    args = [
+        "--disable-gpu",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--disable-default-apps",
+        "--disable-sync",
+        "--metrics-recording-only",
+        "--no-first-run",
+        "--renderer-process-limit=1",
+        "--js-flags=--max-old-space-size=128",
+    ]
+    if os.getenv("RENDER") or os.getenv("LOW_MEMORY_MODE", "").lower() in ("1", "true", "yes"):
+        args.append("--no-zygote")
     kwargs = {
         "headless": True,
-        "args": ["--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage"],
+        "args": args,
     }
     if exe:
         kwargs["executable_path"] = exe
@@ -128,40 +148,44 @@ def export_book_to_pdf(
             crop_marks=crop_marks,
         )
     html_path.write_text(html_str, encoding="utf-8")
+    del html_str
+    gc.collect()
 
     try:
         from playwright.sync_api import sync_playwright
 
-        with sync_playwright() as pw:
-            browser = launch_playwright_browser(pw)
-            try:
-                pg = browser.new_page()
-                pg.goto(html_path.resolve().as_uri(), wait_until="networkidle")
-                missing_fonts = pg.evaluate(
-                    """async (fonts) => {
-                        await document.fonts.ready;
-                        const imgs = Array.from(document.images || []);
-                        await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
-                            img.addEventListener('load', res, { once: true });
-                            img.addEventListener('error', res, { once: true });
-                        })));
-                        return fonts.filter(f => f && !document.fonts.check(`12px "${f}"`));
-                    }""",
-                    [getattr(book.config, "heading_font", None), getattr(book.config, "body_font", None)],
-                )
-                if missing_fonts:
-                    import logging
-                    logging.getLogger(__name__).warning(
-                        "Web font(s) did not report loaded (%s); continuing Playwright PDF export with fallback sans font.",
-                        ", ".join(missing_fonts),
+        with _CHROMIUM_LOCK:
+            with sync_playwright() as pw:
+                browser = launch_playwright_browser(pw)
+                try:
+                    pg = browser.new_page()
+                    pg.goto(html_path.resolve().as_uri(), wait_until="networkidle")
+                    missing_fonts = pg.evaluate(
+                        """async (fonts) => {
+                            await document.fonts.ready;
+                            const imgs = Array.from(document.images || []);
+                            await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
+                                img.addEventListener('load', res, { once: true });
+                                img.addEventListener('error', res, { once: true });
+                            })));
+                            return fonts.filter(f => f && !document.fonts.check(`12px "${f}"`));
+                        }""",
+                        [getattr(book.config, "heading_font", None), getattr(book.config, "body_font", None)],
                     )
-                pg.pdf(
-                    path=str(pdf_path),
-                    prefer_css_page_size=True,
-                    print_background=True,
-                )
-            finally:
-                browser.close()
+                    if missing_fonts:
+                        import logging
+                        logging.getLogger(__name__).warning(
+                            "Web font(s) did not report loaded (%s); continuing Playwright PDF export with fallback sans font.",
+                            ", ".join(missing_fonts),
+                        )
+                    pg.pdf(
+                        path=str(pdf_path),
+                        prefer_css_page_size=True,
+                        print_background=True,
+                    )
+                finally:
+                    browser.close()
+                    gc.collect()
 
         if pdf_path.exists() and pdf_path.stat().st_size > 1000:
             if cmyk_pdfx:

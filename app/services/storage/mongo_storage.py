@@ -189,6 +189,7 @@ class MongoProjectStorage(LocalJsonProjectStorage):
                     },
                 )
                 uploaded += 1
+                del raw
 
         if prune:
             for rel, g_list in existing.items():

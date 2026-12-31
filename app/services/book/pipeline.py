@@ -290,24 +290,35 @@ async def run_full_book_generation(
             svg_path = project_dir / "svg" / f"{page.page_id}.svg"
             atomic_write_text(svg_path, svg_text, backup=False)
 
-        # Measure & auto-fit pages in Playwright Chromium (<=3 iterations/page)
-        try:
-            job_manager.update_job(
-                job_id,
-                stage="fitting_pages",
-                progress_percent=92,
-                message="Measuring page layout and auto-fitting spacing...",
-            )
-            fitted_pages, fit_logs = await asyncio.to_thread(
-                fit_pages_with_playwright, book, generated_pages, project_dir
-            )
-            if fit_logs:
-                logger.info("Page fitter applied %d adjustments for %s", len(fit_logs), book_id)
-            for p in fitted_pages:
-                storage.save_page(p)
-            generated_pages = fitted_pages
-        except Exception as fit_exc:
-            logger.warning("Playwright page fitter skipped for %s: %s", book_id, fit_exc)
+        # Measure & auto-fit pages in Playwright Chromium (skip on low-memory Render containers to avoid 512MB OOM)
+        import gc
+        import os
+
+        skip_fitter = (
+            os.getenv("DISABLE_PAGE_FITTER", "").lower() in ("1", "true", "yes")
+            or bool(os.getenv("RENDER"))
+        )
+        if skip_fitter:
+            logger.info("Skipping Playwright page fitter for %s (low-memory container mode)", book_id)
+        else:
+            try:
+                job_manager.update_job(
+                    job_id,
+                    stage="fitting_pages",
+                    progress_percent=92,
+                    message="Measuring page layout and auto-fitting spacing...",
+                )
+                fitted_pages, fit_logs = await asyncio.to_thread(
+                    fit_pages_with_playwright, book, generated_pages, project_dir
+                )
+                if fit_logs:
+                    logger.info("Page fitter applied %d adjustments for %s", len(fit_logs), book_id)
+                for p in fitted_pages:
+                    storage.save_page(p)
+                generated_pages = fitted_pages
+            except Exception as fit_exc:
+                logger.warning("Playwright page fitter skipped for %s: %s", book_id, fit_exc)
+        gc.collect()
 
         # Update TOC if present
         _refresh_toc_if_present(storage, book, generated_pages, project_dir)
