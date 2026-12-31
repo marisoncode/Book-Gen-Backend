@@ -611,7 +611,7 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
             f'background-image: url("data:image/svg+xml;base64,{svg_b64}"); '
             f'background-size: 100% 100%; background-repeat: no-repeat; background-position: center;'
         )
-        if str(border_style_name).lower() in ("ribbon_spread", "gallery_spread", "prism_corners"):
+        if str(border_style_name).lower() in ("ribbon_spread", "notebook_margin"):
             # Odd pages show the outward-left corner first; even pages mirror to the right
             mirrored_doc = (
                 f'<svg xmlns="http://www.w3.org/2000/svg" width="{base_w + 2 * b:g}mm" '
@@ -797,15 +797,11 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       {_typo_css_props(typo["paragraph"], font_scale_override="var(--body-pt, " + str(typo["paragraph"]["font_size"]) + "pt)")}
       margin: 0 0 4.5mm 0;
       word-spacing: normal;
-      background: {primary + "0F" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else "#FFFFFF"};
+      background: #FFFFFF;
       border-radius: 14px;
       padding: 14px 18px;
       box-shadow: 0 4px 14px rgba(15,23,42,0.08);
-      {f"border-left: 6px solid {primary};" if getattr(book.config, "card_style", "left_accent") == "left_accent" else ""}
-      {f"border: 2px solid {primary};" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
-      {f"border-top: 6px solid {primary}; border-left: 1px solid #E2E8F0; border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
-      {f"border: 1.5px solid {primary}40;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
-      {f"border: 2px dashed {primary};" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
+      border-left: 6px solid {primary};
     }}
     /* ---- Character Conversation Cards (Story pages without paragraph walls) ---- */
     .convo-list {{
@@ -1533,15 +1529,6 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       {_typo_css_props(typo["section_heading"])}
       color: #1E1B4B;
     }}
-    {"" if getattr(book.config, "card_style", "left_accent") == "left_accent" else f'''
-    .ai-custom-page > div[style*="border-radius"] {{
-      {"border: 2px solid " + primary + " !important; background: #FFFFFF !important;" if getattr(book.config, "card_style", "left_accent") == "full_border" else ""}
-      {"border-top: 5.5px solid " + primary + " !important; border-left: 1px solid #E2E8F0 !important; border-right: 1px solid #E2E8F0 !important; border-bottom: 1px solid #E2E8F0 !important; background: #FFFFFF !important;" if getattr(book.config, "card_style", "left_accent") == "top_bar" else ""}
-      {"border: 1.5px solid " + primary + "45 !important; background: " + primary + "10 !important;" if getattr(book.config, "card_style", "left_accent") == "soft_tint" else ""}
-      {"border: 2px dashed " + primary + " !important; background: #FFFFFF !important;" if getattr(book.config, "card_style", "left_accent") == "dashed" else ""}
-      padding: 2.2mm 3.8mm !important;
-    }}
-    '''}
     .toc-row {{
       display: flex;
       align-items: baseline;
@@ -2458,7 +2445,122 @@ def _base_css(book: BookProject, bleed_mm: float = 0.0, crop_marks: bool = False
       border-radius: 10px;
       padding: 3.5mm 4.5mm;
     }}
+    {_build_card_style_css(getattr(book.config, "card_style", "left_accent"), primary, secondary)}
     """
+
+
+def _build_card_style_css(card_style: str | None, primary: str, secondary: str) -> str:
+    """Unified card design overrides applied last so every card type respects user selection."""
+    cs = (card_style or "left_accent").strip().lower()
+    if cs == "top_bar":
+        cs = "left_accent"
+    if cs == "left_accent":
+        return ""
+    sel = (
+        '.ai-custom-page > div[style*="border-left"], '
+        '.ai-custom-page > div[style*="border-radius"]:not(.wb-draw-box):not(.write-lines):not(.wb-tile-grid):not(.wb-story-box):not(.convo-list):not(.activity-cards-2col), '
+        '.ai-custom-page > div.ai-card, '
+        '.book-page .activity-card, '
+        '.book-page .convo-card, '
+        '.book-page .mcq-item, '
+        '.book-page .callout, '
+        '.book-page .definition-box, '
+        '.book-page .math-block, '
+        '.book-page .accent-section, '
+        '.book-page.is-story p, '
+        '.book-page.is-story .prose:not(:has(.prose))'
+    )
+    if cs == "full_border":
+        return f"""
+    {sel} {{
+      background: #FFFFFF !important;
+      border: 1.8px solid {primary} !important;
+      border-radius: 12px !important;
+      box-shadow: none !important;
+    }}"""
+    if cs == "soft_tint":
+        return f"""
+    {sel} {{
+      background: {primary}12 !important;
+      border: 1.4px solid {primary}45 !important;
+      border-radius: 14px !important;
+      box-shadow: none !important;
+    }}"""
+    if cs == "dashed":
+        return f"""
+    {sel} {{
+      background: #FFFFFF !important;
+      border: 1.8px dashed {primary} !important;
+      border-radius: 12px !important;
+      box-shadow: none !important;
+    }}"""
+    if cs == "none":
+        return f"""
+    {sel} {{
+      background: transparent !important;
+      border: none !important;
+      border-top: none !important;
+      border-right: none !important;
+      border-bottom: none !important;
+      border-left: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      padding: 1.5mm 0.5mm !important;
+    }}"""
+    if cs == "divider":
+        return f"""
+    {sel} {{
+      background: transparent !important;
+      border: none !important;
+      border-top: none !important;
+      border-right: none !important;
+      border-left: none !important;
+      border-bottom: 1.3px solid #CBD5E1 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      padding: 1.8mm 0.5mm 3.4mm 0.5mm !important;
+    }}"""
+    if cs == "floating":
+        return f"""
+    {sel} {{
+      background: #FFFFFF !important;
+      border: none !important;
+      border-top: none !important;
+      border-right: none !important;
+      border-bottom: none !important;
+      border-left: none !important;
+      border-radius: 16px !important;
+      box-shadow: 0 5px 18px rgba(15, 23, 42, 0.10), 0 1px 4px rgba(15, 23, 42, 0.05) !important;
+    }}"""
+    if cs == "tinted_flat":
+        return f"""
+    {sel} {{
+      background: {primary}14 !important;
+      border: none !important;
+      border-top: none !important;
+      border-right: none !important;
+      border-bottom: none !important;
+      border-left: none !important;
+      border-radius: 14px !important;
+      box-shadow: none !important;
+    }}"""
+    if cs == "offset_pop":
+        return f"""
+    {sel} {{
+      background: #FFFFFF !important;
+      border: 1.8px solid #1E293B !important;
+      border-radius: 12px !important;
+      box-shadow: 3.5px 3.5px 0 {primary} !important;
+    }}"""
+    if cs == "double_outline":
+        return f"""
+    {sel} {{
+      background: #FFFFFF !important;
+      border: 3.5px double {primary} !important;
+      border-radius: 10px !important;
+      box-shadow: none !important;
+    }}"""
+    return ""
 
 
 def _render_single_page_inner(

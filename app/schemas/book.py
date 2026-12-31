@@ -200,7 +200,7 @@ class BookConfig(BaseModel):
     layout_preference: str = "auto"
     activity_number_style: str = "square"  # square | circle | bold
     page_number_style: str = "square"  # square | circle | bold
-    card_style: str = "left_accent"  # left_accent | full_border | top_bar | soft_tint | dashed
+    card_style: str = "left_accent"  # left_accent | full_border | soft_tint | dashed | none | divider | floating | tinted_flat | offset_pop | double_outline
     header_strip_style: str = "auto"  # auto | pencil | ruler | abacus | leaf_vine | scroll_ribbon | logic_blocks | none
     title_emoji_size: int = 30
     emoji_size: int = 26

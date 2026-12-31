@@ -15,6 +15,8 @@ def build_border_inner_svg(
     ornamental vector border unique to this book project.
     """
     border_style = (getattr(book.config, "border_style", None) or "rounded_double").lower()
+    if border_style in ("prism_corners", "gallery_spread", "corner_brackets"):
+        border_style = "classic_double"
     if border_style == "none":
         return "", round(width_mm * 3.7795275591, 2), round(height_mm * 3.7795275591, 2)
 
@@ -91,12 +93,6 @@ def build_border_inner_svg(
         for tx, ty, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
             els.append(f'<g transform="translate({tx},{ty}) scale({sx},{sy})">{deco_svg}</g>')
 
-    elif border_style == "corner_brackets":
-        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="4" fill="none" stroke="{primary}" stroke-width="1.1" opacity="0.55"/>')
-        arm = 24
-        for cx, cy, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
-            els.append(f'<path d="M {cx} {cy + sy*arm} L {cx} {cy} L {cx + sx*arm} {cy}" fill="none" stroke="{primary}" stroke-width="2.2" stroke-linecap="square" opacity="0.7"/>')
-
     elif border_style == "top_bottom_rules":
         els.append(f'<line x1="{m}" y1="{m}" x2="{w - m}" y2="{m}" stroke="{primary}" stroke-width="2.0" opacity="0.7"/>')
         els.append(f'<line x1="{m}" y1="{m + 4}" x2="{w - m}" y2="{m + 4}" stroke="{secondary}" stroke-width="0.8" opacity="0.6"/>')
@@ -134,32 +130,60 @@ def build_border_inner_svg(
         mid_y = h / 2.0
         els.append(f'<polygon points="{m - 3},{mid_y - 26} {m + 7},{mid_y} {m - 3},{mid_y + 26}" fill="{secondary}" opacity="0.7"/>')
 
-    elif border_style == "prism_corners":
-        # Multi-faceted geometric prism corners mirrored across facing spreads
-        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" fill="none" stroke="{primary}" stroke-width="0.9" opacity="0.28"/>')
-        prism = (
-            f'<polygon points="0,0 44,0 24,14 14,24 0,44" fill="{primary}" opacity="0.82"/>'
-            f'<polygon points="0,0 28,0 0,28" fill="{secondary}" opacity="0.78"/>'
-            f'<polygon points="18,18 34,18 18,34" fill="{primary}" opacity="0.35"/>'
-            f'<rect x="46" y="2" width="14" height="5" fill="{secondary}" opacity="0.75"/>'
-            f'<rect x="2" y="46" width="5" height="14" fill="{secondary}" opacity="0.75"/>'
-        )
-        for tx, ty, sx, sy in [(m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)]:
-            els.append(f'<g transform="translate({tx},{ty}) scale({sx},{sy})">{prism}</g>')
+    elif border_style == "notebook_margin":
+        # Classic school notebook: soft binder punches + double vertical margin line (mirrored on even/odd spreads)
+        els.append(f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="6" fill="none" stroke="{primary}" stroke-width="0.9" opacity="0.32"/>')
+        mx = m + 22
+        els.append(f'<line x1="{mx}" y1="{m}" x2="{mx}" y2="{h - m}" stroke="{secondary}" stroke-width="1.4" opacity="0.72"/>')
+        els.append(f'<line x1="{mx + 3.5}" y1="{m}" x2="{mx + 3.5}" y2="{h - m}" stroke="{secondary}" stroke-width="0.6" opacity="0.45"/>')
+        for frac in (0.14, 0.32, 0.50, 0.68, 0.86):
+            cy = round(h * frac, 1)
+            els.append(f'<circle cx="{m + 9.5}" cy="{cy}" r="5.5" fill="#FFFFFF" stroke="{primary}" stroke-width="1.2" opacity="0.55"/>')
 
-    elif border_style == "gallery_spread":
-        # Asymmetric open-spine frame with floating architectural corner blocks
-        els.append(f'<line x1="{m + 18}" y1="{m}" x2="{w - m}" y2="{m}" stroke="{primary}" stroke-width="1.3" opacity="0.45"/>')
-        els.append(f'<line x1="{m + 18}" y1="{h - m}" x2="{w - m}" y2="{h - m}" stroke="{primary}" stroke-width="1.3" opacity="0.45"/>')
-        els.append(f'<line x1="{w - m}" y1="{m}" x2="{w - m}" y2="{h - m}" stroke="{primary}" stroke-width="1.8" opacity="0.55"/>')
-        # Spine connector bars at top & bottom that join seamlessly with facing page
-        els.append(f'<rect x="{m - 4}" y="{m - 4}" width="24" height="8" fill="{secondary}" opacity="0.82"/>')
-        els.append(f'<rect x="{m - 4}" y="{h - m - 4}" width="24" height="8" fill="{secondary}" opacity="0.82"/>')
-        # Bold outer architectural corner monoliths
-        els.append(f'<path d="M {w - m - 46} {m} L {w - m} {m} L {w - m} {m + 46} L {w - m - 10} {m + 46} L {w - m - 10} {m + 10} L {w - m - 46} {m + 10} Z" fill="{primary}" opacity="0.85"/>')
-        els.append(f'<rect x="{w - m - 22}" y="{m + 18}" width="7" height="7" fill="{secondary}" opacity="0.9"/>')
-        els.append(f'<path d="M {w - m - 46} {h - m} L {w - m} {h - m} L {w - m} {h - m - 46} L {w - m - 10} {h - m - 46} L {w - m - 10} {h - m - 10} L {w - m - 46} {h - m - 10} Z" fill="{primary}" opacity="0.85"/>')
-        els.append(f'<rect x="{w - m - 22}" y="{h - m - 25}" width="7" height="7" fill="{secondary}" opacity="0.9"/>')
+    elif border_style == "scallop_frame":
+        # Playful pearl/scallop dotted frame around a crisp inner border (great for early grades)
+        els.append(f'<rect x="{inner_m}" y="{inner_m}" width="{w - 2*inner_m}" height="{h - 2*inner_m}" rx="18" fill="none" stroke="{primary}" stroke-width="1.0" opacity="0.42"/>')
+        els.append(
+            f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="20" '
+            f'fill="none" stroke="{secondary}" stroke-width="6.0" stroke-linecap="round" stroke-dasharray="0.1,15" opacity="0.78"/>'
+        )
+        els.append(
+            f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="20" '
+            f'fill="none" stroke="{primary}" stroke-width="1.1" opacity="0.35"/>'
+        )
+
+    elif border_style == "ticket_notch":
+        # Boutique concave notched-corner frame with double hairline and corner dots
+        def _notch_path(ox: float, oy: float, r: float) -> str:
+            x1, x2 = ox, w - ox
+            y1, y2 = oy, h - oy
+            return (
+                f"M {x1 + r} {y1} L {x2 - r} {y1} "
+                f"A {r} {r} 0 0 0 {x2} {y1 + r} L {x2} {y2 - r} "
+                f"A {r} {r} 0 0 0 {x2 - r} {y2} L {x1 + r} {y2} "
+                f"A {r} {r} 0 0 0 {x1} {y2 - r} L {x1} {y1 + r} "
+                f"A {r} {r} 0 0 0 {x1 + r} {y1} Z"
+            )
+        els.append(f'<path d="{_notch_path(m, m, 18)}" fill="none" stroke="{primary}" stroke-width="1.8" opacity="0.7"/>')
+        els.append(f'<path d="{_notch_path(inner_m, inner_m, 14)}" fill="none" stroke="{secondary}" stroke-width="0.9" opacity="0.65"/>')
+        for cx, cy in [(m + 3, m + 3), (w - m - 3, m + 3), (m + 3, h - m - 3), (w - m - 3, h - m - 3)]:
+            els.append(f'<circle cx="{cx}" cy="{cy}" r="2.2" fill="{secondary}" opacity="0.85"/>')
+
+    elif border_style == "dot_frame":
+        # Airy dotted border with small diamond corner accents
+        els.append(
+            f'<rect x="{m}" y="{m}" width="{w - 2*m}" height="{h - 2*m}" rx="8" '
+            f'fill="none" stroke="{primary}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1.5,10" opacity="0.62"/>'
+        )
+        for cx, cy in [(m, m), (w - m, m), (m, h - m), (w - m, h - m)]:
+            els.append(f'<polygon points="{cx},{cy - 5} {cx + 5},{cy} {cx},{cy + 5} {cx - 5},{cy}" fill="{secondary}" opacity="0.9"/>')
+
+    elif border_style == "header_footer_band":
+        # Clean modern textbook top/bottom full-width accent bands with open sides
+        els.append(f'<rect x="0" y="0" width="{w}" height="12" fill="{primary}" opacity="0.9"/>')
+        els.append(f'<rect x="0" y="12" width="{w}" height="3.5" fill="{secondary}" opacity="0.85"/>')
+        els.append(f'<rect x="0" y="{h - 14}" width="{w}" height="14" fill="{primary}" opacity="0.9"/>')
+        els.append(f'<rect x="0" y="{h - 17.5}" width="{w}" height="3.5" fill="{secondary}" opacity="0.85"/>')
 
     elif border_style == "gradient_edge":
         els.append(
@@ -189,10 +213,18 @@ def get_border_safe_padding_mm(
     All vector borders sit inside 8.5mm..11.5mm; corner/spine borders need extra margin.
     """
     bs = (border_style or "rounded_double").lower().strip()
+    if bs in ("prism_corners", "gallery_spread", "corner_brackets"):
+        bs = "classic_double"
     if bs == "none":
         pad = {"top": 14.0, "right": 14.0, "bottom": 14.0, "left": 14.0}
-    elif bs in ("simple_thin", "dashed_notebook", "gradient_edge", "top_bottom_rules"):
+    elif bs in ("simple_thin", "dashed_notebook", "gradient_edge", "top_bottom_rules", "dot_frame"):
         pad = {"top": 16.0, "right": 15.0, "bottom": 15.0, "left": 15.0}
+    elif bs == "header_footer_band":
+        pad = {"top": 17.0, "right": 14.0, "bottom": 16.0, "left": 14.0}
+    elif bs == "notebook_margin":
+        pad = {"top": 16.0, "right": 15.0, "bottom": 15.0, "left": 19.0}
+    elif bs in ("scallop_frame", "ticket_notch"):
+        pad = {"top": 17.0, "right": 16.0, "bottom": 16.0, "left": 16.0}
     elif bs == "swiss_editorial":
         # Thick 3.2px left spine + 5px secondary line at x=8.5mm..10.5mm
         pad = {"top": 16.0, "right": 15.0, "bottom": 15.0, "left": 18.0}
